@@ -119,8 +119,24 @@ app.use(notFound)
 // 错误处理
 app.use(errorHandler)
 
-// 启动服务 — 建表 → 验证连接 → 监听端口
+// 启动服务 — 打印配置 → 建表 → 验证连接 → 监听端口
+function maskPassword(pwd) {
+  if (!pwd) return '(空)'
+  return pwd.length <= 4 ? '****' : `${pwd.slice(0, 2)}****(${pwd.length}位)`
+}
+
+function printMysqlConfig() {
+  const m = config.mysql
+  console.log('[DB] MySQL 连接配置：')
+  console.log(`[DB]   host     : ${m.host}${m.host === 'localhost' ? '  ⚠️ 未配置 DB_HOST，容器内会连到自己，请填外部地址' : ''}`)
+  console.log(`[DB]   port     : ${m.port}`)
+  console.log(`[DB]   database : ${m.database}`)
+  console.log(`[DB]   user     : ${m.username}`)
+  console.log(`[DB]   password : ${maskPassword(m.password)}`)
+}
+
 async function start() {
+  printMysqlConfig()
   try {
     // 自动建库建表 + 首次种子数据（幂等，重复启动安全）
     await initDatabase({ seedDemo: config.seedDemo })
@@ -132,7 +148,8 @@ async function start() {
     })
   } catch (err) {
     console.error('[DB] MySQL connection failed:', err.message)
-    console.error('[DB] 请确保 MySQL 已启动，或修改 .env 中的数据库配置')
+    console.error('[DB] 请核对上面的 MySQL 连接配置：host 是否可达（Rancher/K8s 内是 Service 名或 FQDN）、')
+    console.error('[DB] 阿里云 RDS 需把节点 IP 加入白名单、账号密码是否正确')
     process.exit(1)
   }
 }
