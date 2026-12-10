@@ -5,6 +5,7 @@ const babyService = require('../../services/baby')
 const recordService = require('../../services/record')
 const { nowString, todayString, formatDuration, genderText, normalizeStats, ageText } = require('../../utils/format')
 const { recordDemo } = require('../../utils/demo-data')
+const { nextVaccine } = require('../../utils/vaccine')
 
 // 快捷选项
 const AMOUNT_PRESETS = [60, 90, 120, 150, 180, 210]
@@ -54,6 +55,9 @@ Page({
     currentBabyId: null,
     currentBaby: null,
     babySubtitle: '',
+
+    // 下一次免费疫苗（按国家免疫规划程序推算）
+    vaccine: null,
 
     // 今日数据
     stats: null,
@@ -199,6 +203,7 @@ Page({
       currentBabyId: null,
       currentBaby: demo.currentBaby,
       babySubtitle: demo.babySubtitle,
+      vaccine: demo.vaccine,
       stats: normalizeStats(demo.stats),
       list: demo.list.map((item) => ({ ...item, key: `demo_${item.id}` })),
       ongoing: null,
@@ -249,7 +254,12 @@ Page({
           (age ? ` · ${age}` : '')
       }
 
-      this.setData({ babies, currentBabyId, currentBaby, babySubtitle })
+      // 下一次免费疫苗（按出生日期 + 2025 版国家免疫规划程序推算，基准为今天）
+      const vaccine = currentBaby && currentBaby.birthday
+        ? nextVaccine(currentBaby.birthday, currentBaby.gender, todayString())
+        : null
+
+      this.setData({ babies, currentBabyId, currentBaby, babySubtitle, vaccine })
 
       if (!currentBabyId) {
         this.setData({ loading: false, list: [], stats: null, ongoing: null })

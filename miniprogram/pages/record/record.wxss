@@ -815,3 +815,85 @@
 .compare-flat {
   color: #bbb;
 }
+
+/* ===== 下一次免费疫苗卡片 ===== */
+.vaccine-card {
+  margin: 24rpx 24rpx 0;
+  padding: 24rpx 28rpx;
+  border-radius: 20rpx;
+  background: linear-gradient(135deg, #fff6ec, #fff);
+  border: 1rpx solid #ffe0bd;
+  box-shadow: 0 4rpx 16rpx rgba(255, 138, 61, 0.08);
+}
+
+.vaccine-urgent {
+  background: linear-gradient(135deg, #fff0e6, #fff7f0);
+  border-color: #ffb37a;
+}
+
+.vaccine-top {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vaccine-headline {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.vaccine-icon {
+  font-size: 32rpx;
+  margin-right: 10rpx;
+}
+
+.vaccine-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #b3591b;
+}
+
+.vaccine-badge {
+  font-size: 20rpx;
+  color: #c47a3d;
+  background: #ffebd5;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  margin-left: 12rpx;
+}
+
+.vaccine-count {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #ff7a45;
+}
+
+.vaccine-urgent .vaccine-count {
+  color: #f0480a;
+}
+
+.vaccine-names {
+  font-size: 25rpx;
+  color: #4a3b2f;
+  line-height: 1.6;
+  margin: 16rpx 0 14rpx;
+}
+
+.vaccine-bottom {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vaccine-date {
+  font-size: 23rpx;
+  color: #8a6b4f;
+}
+
+.vaccine-note {
+  font-size: 20rpx;
+  color: #bbb;
+}

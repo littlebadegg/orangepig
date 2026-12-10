@@ -4,12 +4,17 @@
  * 合规要求（微信审核）：进入小程序先让用户体验功能服务，登录由用户主动触发。
  * 这里的数据全部是本地写死的示例，不请求后端；点「确定记录」等保存动作时引导登录。
  */
+const { nextVaccine } = require('./vaccine')
 
 /** 首页（记录页）演示数据 */
 function recordDemo() {
+  const demoBirthday = '2026-08-15'
   return {
-    currentBaby: { id: 0, name: '小橙子（示例）' },
+    currentBaby: { id: 0, name: '小橙子（示例）', birthday: demoBirthday, gender: 1 },
     babySubtitle: '男宝 · 2026-08-15 · 2个月',
+
+    // 下一次免费疫苗（示例宝宝按免疫程序推算）
+    vaccine: nextVaccine(demoBirthday, 1),
 
     // 今日概览（与 normalizeStats 的形状一致，多字段可以缺省）
     stats: {

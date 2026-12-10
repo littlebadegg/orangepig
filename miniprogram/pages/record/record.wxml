@@ -21,6 +21,23 @@
     <view class="switch-btn" bindtap="onSwitchBaby">切换</view>
   </view>
 
+  <!-- ===== 下一次免费疫苗（按国家免疫规划程序推算） ===== -->
+  <view class="vaccine-card {{vaccine.urgent ? 'vaccine-urgent' : ''}}" wx:if="{{vaccine}}">
+    <view class="vaccine-top">
+      <view class="vaccine-headline">
+        <text class="vaccine-icon">💉</text>
+        <text class="vaccine-title">下一次免费疫苗</text>
+        <text class="vaccine-badge">{{vaccine.ageText}}</text>
+      </view>
+      <text class="vaccine-count">{{vaccine.countdown}}</text>
+    </view>
+    <view class="vaccine-names">{{vaccine.nameText}}</view>
+    <view class="vaccine-bottom">
+      <text class="vaccine-date">📅 预计 {{vaccine.dateText}}</text>
+      <text class="vaccine-note">实际以接种证为准</text>
+    </view>
+  </view>
+
   <!-- ===== 一键记录 ===== -->
   <view class="card">
     <view class="row-between">
