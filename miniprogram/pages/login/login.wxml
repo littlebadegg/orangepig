@@ -1,7 +1,7 @@
 <view class="login-page">
   <view class="login-logo">👶</view>
   <view class="login-title">橙猪宝宝记</view>
-  <view class="login-sub">记录宝宝每一天的吃喝睡，家人一起看</view>
+  <view class="login-sub">喂养数据一键记录，每日统计一目了然</view>
 
   <view class="login-features">
     <view class="feature">
@@ -10,7 +10,7 @@
     </view>
     <view class="feature">
       <text class="feature-icon">👨‍👩‍👧</text>
-      <text class="feature-text">分享给家人，一起记录一起看</text>
+      <text class="feature-text">邀请家人协作记录，数据同步查看</text>
     </view>
     <view class="feature">
       <text class="feature-icon">⭐</text>

@@ -91,7 +91,7 @@ Page({
 
   onShareAppMessage() {
     return {
-      title: `一起来记录${this.data.babyName || '宝宝'}的日常`,
+      title: `邀请你协作记录${this.data.babyName || '宝宝'}的喂养数据`,
       path: `/pages/invite/invite?code=${this.data.code}`,
     }
   },

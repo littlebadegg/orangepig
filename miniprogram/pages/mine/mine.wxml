@@ -6,7 +6,7 @@
       <text class="card-title">账号</text>
       <text class="text-sub">未登录</text>
     </view>
-    <text class="guest-tip">登录后可以添加宝宝、一键记录喂养睡眠，还能分享给家人一起记录</text>
+    <text class="guest-tip">登录后可以添加宝宝、一键记录喂养睡眠数据，还能邀请家人协作记录</text>
     <view class="btn btn-primary btn-block go-btn" bindtap="goLogin">微信一键登录</view>
   </view>
 
@@ -15,7 +15,7 @@
     <view class="user-avatar">🐷</view>
     <view class="col">
       <text class="user-name">橙猪宝宝记</text>
-      <text class="user-sub">记录宝宝每一次成长</text>
+      <text class="user-sub">宝宝喂养数据管理工具</text>
     </view>
   </view>
 
@@ -47,7 +47,7 @@
           </view>
           <text class="baby-item-sub">{{item.genderText}} · {{item.birthday || '未设置生日'}}</text>
           <text class="baby-item-family">我是宝宝的{{item.myRelationText || '家人'}}</text>
-          <text class="baby-item-family" wx:if="{{item.memberCount > 1}}">👨‍👩‍👧 {{item.memberCount}} 人一起记录</text>
+          <text class="baby-item-family" wx:if="{{item.memberCount > 1}}">👨‍👩‍👧 {{item.memberCount}} 人协作记录</text>
         </view>
       </view>
       <view class="baby-ops">
@@ -120,7 +120,7 @@
   <!-- ===== 家人弹窗 ===== -->
   <view class="mask" wx:if="{{showFamily}}" bindtap="closeFamily"></view>
   <view class="sheet" wx:if="{{showFamily}}">
-    <view class="sheet-title">{{familyBabyName}} · 一起记录</view>
+    <view class="sheet-title">{{familyBabyName}} · 家人协作</view>
     <view class="sheet-close" bindtap="closeFamily">✕</view>
 
     <block wx:if="{{familyIsOwner}}">
@@ -131,7 +131,7 @@
           <view class="btn btn-ghost invite-btn" bindtap="copyCode">复制邀请码</view>
           <button class="btn btn-primary invite-btn" open-type="share">转发给家人</button>
         </view>
-        <text class="invite-tip">家人在微信里打开卡片，确认后就能一起记录和查看</text>
+        <text class="invite-tip">家人在微信里打开卡片，确认后即可协作记录和查看数据</text>
       </view>
     </block>
     <block wx:else>

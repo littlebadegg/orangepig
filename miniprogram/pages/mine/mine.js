@@ -377,12 +377,12 @@ Page({
     const { inviteCode, familyBabyName } = this.data
     if (inviteCode) {
       return {
-        title: `一起来记录${familyBabyName || '宝宝'}的日常`,
+        title: `邀请你协作记录${familyBabyName || '宝宝'}的喂养数据`,
         path: `/pages/invite/invite?code=${inviteCode}`,
       }
     }
     return {
-      title: '宝宝日记 — 记录宝宝每一次成长',
+      title: '橙猪宝宝记 — 喂养数据统计工具',
       path: '/pages/record/record',
     }
   },

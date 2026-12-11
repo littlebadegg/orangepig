@@ -18,7 +18,7 @@
   <!-- 正常 -->
   <block wx:else>
     <view class="card">
-      <text class="inviter">{{inviterName}} 邀请你一起记录</text>
+      <text class="inviter">{{inviterName}} 邀请你协作记录</text>
       <text class="baby-name">{{babyName}}</text>
 
       <block wx:if="{{isMine}}">
@@ -27,7 +27,7 @@
       </block>
 
       <block wx:elif="{{alreadyJoined}}">
-        <text class="hint">你已经在家人列表里了，可以一起记录和查看。</text>
+        <text class="hint">你已经在家人列表里了，可以协作记录和查看数据。</text>
         <view class="btn btn-primary btn-block sheet-btn" bindtap="goRecord">去记录</view>
       </block>
 
@@ -37,7 +37,7 @@
           <view class="picker">{{relationOptions[relationIndex]}}</view>
         </picker>
 
-        <view class="btn btn-primary btn-block sheet-btn" bindtap="onJoin">加入，一起记录</view>
+        <view class="btn btn-primary btn-block sheet-btn" bindtap="onJoin">加入协作</view>
         <text class="tip">加入后你可以记录喂奶、换尿片、睡觉等，和家人的数据实时同步</text>
       </block>
     </view>
