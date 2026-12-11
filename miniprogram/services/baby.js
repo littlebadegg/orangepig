@@ -45,6 +45,21 @@ function join(data) {
   return post('/babies/join', data)
 }
 
+/** 登记 / 修改家庭手机号（仅创建者）{ phone } */
+function bindPhone(babyId, phone) {
+  return post(`/babies/${babyId}/bind-phone`, { phone })
+}
+
+/** 按手机号查询宝宝 */
+function byPhone(phone) {
+  return get(`/babies/by-phone/${encodeURIComponent(phone)}`)
+}
+
+/** 凭手机号加入宝宝 { phone, relation } */
+function joinPhone(data) {
+  return post('/babies/join-phone', data)
+}
+
 /** 家庭成员列表 */
 function members(id) {
   return get(`/babies/${id}/members`)
@@ -79,6 +94,9 @@ module.exports = {
   invite,
   inviteInfo,
   join,
+  bindPhone,
+  byPhone,
+  joinPhone,
   members,
   updateRelation,
   updateMyRelation,

@@ -31,6 +31,16 @@ const { ACTION, logActivity } = require('../utils/activity')
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const CODE_LEN = 6
 
+/** 手机号规整：去空格/横线，只留数字 */
+function normalizePhone(input) {
+  return String(input || '').replace(/[\s\-+]/g, '')
+}
+
+/** 手机号格式校验（中国大陆 11 位） */
+function isValidPhone(phone) {
+  return /^1[3-9]\d{9}$/.test(phone)
+}
+
 async function generateInviteCode() {
   for (let i = 0; i < 10; i++) {
     let code = ''
@@ -78,7 +88,7 @@ router.use((req, res, next) => {
     if (req.method === 'POST' && !seg[0]) {
       action = ACTION.BABY_CREATE
       detail = String(body.name || '').slice(0, 20)
-    } else if (req.method === 'POST' && seg[0] === 'join') {
+    } else if (req.method === 'POST' && (seg[0] === 'join' || seg[0] === 'join-phone')) {
       action = ACTION.MEMBER_JOIN
       detail = body.relation ? `称呼：${body.relation}` : ''
     } else if (req.method === 'POST' && sub === 'select') {
@@ -325,6 +335,82 @@ router.post('/:id/invite', auth, async (req, res, next) => {
 })
 
 /**
+ * 登记 / 修改家庭手机号（仅创建者）
+ * body: { phone } — 家人之后用这个手机号找到并加入宝宝
+ */
+router.post('/:id/bind-phone', auth, async (req, res, next) => {
+  try {
+    if (!(await isBabyOwner(req.params.id, req.userId))) {
+      return res.apiError('只有创建者可以登记家庭手机号', 403, 403)
+    }
+
+    const baby = await findOwnBaby(req.params.id, req.userId)
+    if (!baby) {
+      return res.apiError('宝宝不存在', 404, 404)
+    }
+
+    const phone = normalizePhone(req.body.phone)
+    if (!phone || !isValidPhone(phone)) {
+      return res.apiError('请输入正确的 11 位手机号', 400, 400)
+    }
+
+    // 一个手机号只能对应一个宝宝（防止误加入）
+    const taken = await Baby.findOne({
+      where: { contactPhone: phone, status: 1, id: { [Op.ne]: baby.id } },
+    })
+    if (taken) {
+      return res.apiError('该手机号已登记给其他宝宝', 400, 400)
+    }
+
+    await baby.update({ contactPhone: phone })
+
+    res.apiSuccess({ babyId: baby.id, phone })
+  } catch (err) {
+    next(err)
+  }
+})
+
+/**
+ * 按手机号查询宝宝（家人输入手机号后先看一眼是谁的宝宝）
+ */
+router.get('/by-phone/:phone', auth, async (req, res, next) => {
+  try {
+    const phone = normalizePhone(req.params.phone)
+    if (!phone || !isValidPhone(phone)) {
+      return res.apiError('请输入正确的 11 位手机号', 400, 400)
+    }
+
+    const baby = await Baby.findOne({ where: { contactPhone: phone, status: 1 } })
+    if (!baby) {
+      return res.apiError('未找到该手机号关联的宝宝，请确认号码是否正确', 404, 404)
+    }
+
+    const [owner, ownerMember] = await Promise.all([
+      User.findByPk(baby.userId, { attributes: ['id', 'nickName'] }),
+      BabyMember.findOne({
+        where: { babyId: baby.id, userId: baby.userId, status: 1 },
+        raw: true,
+      }),
+    ])
+
+    const mine = await BabyMember.findOne({
+      where: { babyId: baby.id, userId: req.userId, status: 1 },
+    })
+
+    res.apiSuccess({
+      babyId: baby.id,
+      babyName: baby.name,
+      babyGender: baby.gender,
+      isMine: baby.userId === req.userId,
+      alreadyJoined: !!mine,
+      inviterName: (ownerMember && ownerMember.relation) || (owner && owner.nickName) || '家人',
+    })
+  } catch (err) {
+    next(err)
+  }
+})
+
+/**
  * 邀请码详情（家人打开分享卡片时先看一眼是谁邀请的）
  * 返回宝宝名 + 邀请人称呼 + 自己是否已经加入
  */
@@ -425,6 +511,67 @@ router.post('/join', auth, async (req, res, next) => {
 })
 
 /**
+ * 凭家庭手机号加入宝宝（与邀请码加入等价，二选一）
+ * body: { phone, relation }
+ */
+router.post('/join-phone', auth, async (req, res, next) => {
+  try {
+    const phone = normalizePhone(req.body.phone)
+    if (!phone || !isValidPhone(phone)) {
+      return res.apiError('请输入正确的 11 位手机号', 400, 400)
+    }
+
+    const relation = String(req.body.relation || '').trim()
+    if (!relation) {
+      return res.apiError('请选择你是宝宝的谁', 400, 400)
+    }
+
+    const baby = await Baby.findOne({ where: { contactPhone: phone, status: 1 } })
+    if (!baby) {
+      return res.apiError('未找到该手机号关联的宝宝，请确认号码是否正确', 404, 404)
+    }
+
+    if (baby.userId === req.userId) {
+      return res.apiError('这是你自己创建的宝宝', 400, 400)
+    }
+
+    const exist = await BabyMember.findOne({
+      where: { babyId: baby.id, userId: req.userId },
+    })
+    if (exist && exist.status === 1) {
+      return res.apiError('你已经在宝宝的家人列表里了', 400, 400)
+    }
+
+    if (exist) {
+      await exist.update({
+        status: 1,
+        role: 'member',
+        relation: relation.slice(0, 20),
+      })
+    } else {
+      await BabyMember.create({
+        babyId: baby.id,
+        userId: req.userId,
+        role: 'member',
+        relation: relation.slice(0, 20),
+      })
+    }
+
+    await User.update({ currentBabyId: baby.id }, { where: { id: req.userId } })
+
+    res.apiSuccess({
+      id: baby.id,
+      name: baby.name,
+      gender: baby.gender,
+      birthday: baby.birthday || '',
+      currentBabyId: baby.id,
+    })
+  } catch (err) {
+    next(err)
+  }
+})
+
+/**
  * 家庭成员列表
  */
 router.get('/:id/members', auth, async (req, res, next) => {
@@ -467,6 +614,7 @@ router.get('/:id/members', auth, async (req, res, next) => {
       babyId: baby.id,
       babyName: baby.name,
       inviteCode: baby.inviteCode || '',
+      contactPhone: baby.contactPhone || '',
       isOwner: baby.userId === req.userId,
       list,
     })

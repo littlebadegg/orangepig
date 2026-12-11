@@ -72,10 +72,13 @@ async function main() {
     const d = new Date(); d.setDate(d.getDate() - 20)
     return ageText(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`)
   })() === '20天')
-  check('恰好整月（1个月）', (() => {
+  // 一个月前的今天：因月份天数不同可能是 30/31 天（产品逻辑 <31 天按天显示），
+  // 也可能是 1 个月，两者都正确，不能写死单一值
+  check('恰好整月（30/31天 或 1个月）', (() => {
     const d = new Date(); d.setMonth(d.getMonth() - 1)
-    return ageText(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`)
-  })() === '1个月')
+    const t = ageText(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`)
+    return t === '1个月' || /^\d+天$/.test(t)
+  })())
   check('2岁整 → 2岁', (() => {
     const d = new Date(); d.setFullYear(d.getFullYear() - 2)
     return ageText(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`)

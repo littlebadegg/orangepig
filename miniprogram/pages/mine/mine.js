@@ -28,11 +28,15 @@ Page({
     familyBabyName: '',
     familyIsOwner: false,
     inviteCode: '',
+    contactPhone: '',
+    bindPhoneValue: '',
     members: [],
 
-    // 加入宝宝弹窗
+    // 加入宝宝弹窗（joinMode: phone 手机号 / code 邀请码）
     showJoin: false,
+    joinMode: 'phone',
     joinCode: '',
+    joinPhoneValue: '',
     joinRelationIndex: 1,
 
     submitting: false,
@@ -199,6 +203,8 @@ Page({
       familyBabyName: name,
       members: [],
       inviteCode: '',
+      contactPhone: '',
+      bindPhoneValue: '',
     })
 
     try {
@@ -207,6 +213,8 @@ Page({
         members: data.list || [],
         familyIsOwner: !!data.isOwner,
         inviteCode: data.inviteCode || '',
+        contactPhone: data.contactPhone || '',
+        bindPhoneValue: data.contactPhone || '',
       })
 
       // 老宝宝可能还没有邀请码，创建者打开时补一个
@@ -228,8 +236,31 @@ Page({
     if (!inviteCode) return
     wx.setClipboardData({
       data: inviteCode,
-      success: () => wx.showToast({ title: '邀请码已复制', icon: 'none' }),
+      success: () => wx.showToast({ title: '家庭码已复制', icon: 'none' }),
     })
+  },
+
+  onBindPhoneInput(e) {
+    this.setData({ bindPhoneValue: e.detail.value })
+  },
+
+  /** 创建者登记 / 修改家庭手机号 */
+  async submitBindPhone() {
+    const phone = (this.data.bindPhoneValue || '').replace(/[\s\-+]/g, '')
+    if (!/^1[3-9]\d{9}$/.test(phone)) {
+      wx.showToast({ title: '请输入正确的 11 位手机号', icon: 'none' })
+      return
+    }
+    this.setData({ submitting: true })
+    try {
+      await babyService.bindPhone(this.data.familyBabyId, phone)
+      this.setData({ contactPhone: phone })
+      wx.showToast({ title: '已登记', icon: 'none' })
+    } catch (err) {
+      wx.showToast({ title: err.message || '登记失败', icon: 'none' })
+    } finally {
+      this.setData({ submitting: false })
+    }
   },
 
   onRemoveMember(e) {
@@ -284,7 +315,7 @@ Page({
   confirmLeave(id, name) {
     wx.showModal({
       title: '退出',
-      content: `确定退出「${name}」吗？之后需要重新凭邀请码加入。`,
+      content: `确定退出「${name}」吗？之后需要重新验证加入。`,
       success: async (res) => {
         if (!res.confirm) return
         try {
@@ -299,18 +330,32 @@ Page({
     })
   },
 
-  // ============ 凭邀请码加入 ============
+  // ============ 加入宝宝（手机号 / 家庭码）============
 
   openJoin() {
-    this.setData({ showJoin: true, joinCode: '', joinRelationIndex: 1 })
+    this.setData({
+      showJoin: true,
+      joinMode: 'phone',
+      joinCode: '',
+      joinPhoneValue: '',
+      joinRelationIndex: 1,
+    })
   },
 
   closeJoin() {
     this.setData({ showJoin: false })
   },
 
+  switchJoinMode(e) {
+    this.setData({ joinMode: e.currentTarget.dataset.mode })
+  },
+
   onJoinCodeInput(e) {
     this.setData({ joinCode: e.detail.value })
+  },
+
+  onJoinPhoneInput(e) {
+    this.setData({ joinPhoneValue: e.detail.value })
   },
 
   onJoinRelationChange(e) {
@@ -318,20 +363,31 @@ Page({
   },
 
   async submitJoin() {
-    const { joinCode, joinRelationIndex } = this.data
-    const code = (joinCode || '').trim().toUpperCase()
+    const { joinMode, joinCode, joinPhoneValue, joinRelationIndex } = this.data
+    const relation = RELATION_OPTIONS[joinRelationIndex] || ''
 
-    if (code.length !== 6) {
-      wx.showToast({ title: '请输入 6 位邀请码', icon: 'none' })
-      return
+    let payload
+    if (joinMode === 'phone') {
+      const phone = (joinPhoneValue || '').replace(/[\s\-+]/g, '')
+      if (!/^1[3-9]\d{9}$/.test(phone)) {
+        wx.showToast({ title: '请输入正确的 11 位手机号', icon: 'none' })
+        return
+      }
+      payload = { phone, relation }
+    } else {
+      const code = (joinCode || '').trim().toUpperCase()
+      if (code.length !== 6) {
+        wx.showToast({ title: '请输入 6 位家庭码', icon: 'none' })
+        return
+      }
+      payload = { code, relation }
     }
 
     this.setData({ submitting: true })
     try {
-      const baby = await babyService.join({
-        code,
-        relation: RELATION_OPTIONS[joinRelationIndex] || '',
-      })
+      const baby = joinMode === 'phone'
+        ? await babyService.joinPhone(payload)
+        : await babyService.join(payload)
       this.setData({ showJoin: false })
       wx.showToast({ title: `已加入 ${baby.name}`, icon: 'none' })
       await this.refresh()

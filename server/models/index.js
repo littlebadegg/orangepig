@@ -122,6 +122,12 @@ const Baby = sequelize.define('Baby', {
     allowNull: true,
     field: 'invite_code',
   },
+  // 家庭手机号：家人凭创建者登记的手机号加入这个宝宝（不做验证码）
+  contactPhone: {
+    type: DataTypes.STRING(20),
+    allowNull: true,
+    field: 'contact_phone',
+  },
   status: {
     type: DataTypes.TINYINT,
     defaultValue: 1,

@@ -33,7 +33,7 @@
       <text class="empty-icon">👶</text>
       <text>还没有添加宝宝</text>
       <view class="btn btn-primary go-btn" bindtap="openAdd">添加宝宝</view>
-      <view class="btn go-btn" bindtap="openJoin">用邀请码加入</view>
+      <view class="btn go-btn" bindtap="openJoin">加入家人的宝宝</view>
     </view>
 
     <view class="baby-item {{item.id === currentBabyId ? 'baby-current' : ''}}" wx:for="{{babies}}" wx:key="id">
@@ -43,7 +43,7 @@
           <view class="row">
             <text class="baby-item-name">{{item.name}}</text>
             <text class="current-tag" wx:if="{{item.id === currentBabyId}}">当前</text>
-            <text class="role-tag" wx:if="{{item.role === 'member'}}">家人共享</text>
+            <text class="role-tag" wx:if="{{item.role === 'member'}}">家人协作</text>
           </view>
           <text class="baby-item-sub">{{item.genderText}} · {{item.birthday || '未设置生日'}}</text>
           <text class="baby-item-family">我是宝宝的{{item.myRelationText || '家人'}}</text>
@@ -125,13 +125,20 @@
 
     <block wx:if="{{familyIsOwner}}">
       <view class="invite-box">
-        <text class="invite-label">家庭邀请码</text>
-        <text class="invite-code">{{inviteCode || '生成中…'}}</text>
+        <text class="invite-label">家庭手机号（家人凭此号加入）</text>
+        <input class="input input-code" type="number" placeholder="请输入 11 位手机号" value="{{bindPhoneValue}}" bindinput="onBindPhoneInput" maxlength="11" />
         <view class="row invite-ops">
-          <view class="btn btn-ghost invite-btn" bindtap="copyCode">复制邀请码</view>
+          <view class="btn btn-primary invite-btn" bindtap="submitBindPhone">{{contactPhone ? '修改手机号' : '登记手机号'}}</view>
+        </view>
+        <text class="invite-tip">{{contactPhone || '登记后，家人输入这个手机号即可协作记录'}}</text>
+      </view>
+      <view class="invite-box" wx:if="{{inviteCode}}">
+        <text class="invite-label">家庭码（备用）</text>
+        <text class="invite-code">{{inviteCode}}</text>
+        <view class="row invite-ops">
+          <view class="btn btn-ghost invite-btn" bindtap="copyCode">复制家庭码</view>
           <button class="btn btn-primary invite-btn" open-type="share">发送给家人</button>
         </view>
-        <text class="invite-tip">家人在微信里打开卡片，确认后即可协作记录和查看数据</text>
       </view>
     </block>
     <block wx:else>
@@ -164,8 +171,19 @@
     <view class="sheet-title">加入家人的宝宝</view>
     <view class="sheet-close" bindtap="closeJoin">✕</view>
 
-    <view class="sheet-label">邀请码</view>
-    <input class="input input-code" placeholder="请输入 6 位邀请码" value="{{joinCode}}" bindinput="onJoinCodeInput" maxlength="6" />
+    <view class="join-tabs">
+      <view class="join-tab {{joinMode === 'phone' ? 'active' : ''}}" data-mode="phone" bindtap="switchJoinMode">手机号加入</view>
+      <view class="join-tab {{joinMode === 'code' ? 'active' : ''}}" data-mode="code" bindtap="switchJoinMode">家庭码加入</view>
+    </view>
+
+    <block wx:if="{{joinMode === 'phone'}}">
+      <view class="sheet-label">家长登记的手机号</view>
+      <input class="input input-code" type="number" placeholder="请输入 11 位手机号" value="{{joinPhoneValue}}" bindinput="onJoinPhoneInput" maxlength="11" />
+    </block>
+    <block wx:else>
+      <view class="sheet-label">家庭码</view>
+      <input class="input input-code" placeholder="请输入 6 位家庭码" value="{{joinCode}}" bindinput="onJoinCodeInput" maxlength="6" />
+    </block>
 
     <view class="sheet-label">你是宝宝的</view>
     <picker mode="selector" range="{{relationOptions}}" value="{{joinRelationIndex}}" bindchange="onJoinRelationChange">
