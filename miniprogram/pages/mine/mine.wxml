@@ -69,7 +69,7 @@
     <text class="card-title">使用小贴士</text>
     <text class="tip-line">🍼 喂奶 — 支持「奶粉毫升」和「母乳时长」两种记法</text>
     <text class="tip-line">🛁 洗澡 / 🤮 吐奶 — 都在首页一键记录</text>
-    <text class="tip-line">👨‍👩‍👧 家人共享 — 点「家人」生成邀请码，家人加入后各记各的，数据实时同步</text>
+    <text class="tip-line">👨‍👩‍👧 家人协作 — 点「家人」获取家庭码，加入后可协作录入，数据实时同步</text>
     <text class="tip-line">✏️ 点一条记录可以修改，右侧叉号删除</text>
   </view>
 
@@ -129,7 +129,7 @@
         <text class="invite-code">{{inviteCode || '生成中…'}}</text>
         <view class="row invite-ops">
           <view class="btn btn-ghost invite-btn" bindtap="copyCode">复制邀请码</view>
-          <button class="btn btn-primary invite-btn" open-type="share">转发给家人</button>
+          <button class="btn btn-primary invite-btn" open-type="share">发送给家人</button>
         </view>
         <text class="invite-tip">家人在微信里打开卡片，确认后即可协作记录和查看数据</text>
       </view>

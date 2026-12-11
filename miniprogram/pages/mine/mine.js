@@ -371,7 +371,7 @@ Page({
     })
   },
 
-  // ============ 分享邀请 ============
+  // ============ 家庭协作分享 ============
 
   onShareAppMessage() {
     const { inviteCode, familyBabyName } = this.data
