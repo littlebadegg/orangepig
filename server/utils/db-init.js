@@ -240,8 +240,13 @@ async function initDatabase(opts = {}) {
 
   await dropLegacyTables()
   // alter: true — 补齐旧表新增列（如 users.current_baby_id）
-  await sequelize.sync({ alter: true })
-  console.log('[DB] 数据表已同步')
+  // SKIP_SYNC=1：本地反复重启时跳过同步，避免远程库索引被 alter 反复重建累积超限
+  if (process.env.SKIP_SYNC === '1') {
+    console.log('[DB] 已跳过数据表同步（SKIP_SYNC=1）')
+  } else {
+    await sequelize.sync({ alter: true })
+    console.log('[DB] 数据表已同步')
+  }
 
   await backfillSharing()
   await seedCareTips()

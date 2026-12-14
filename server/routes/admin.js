@@ -8,6 +8,7 @@
  * GET  /api/admin/babies          — 全部宝宝（含成员数、最近活跃）
  * GET  /api/admin/portrait        — 宝宝画像：活跃度排行 + 登录查看日志 + 作息规律 + 喂养趋势
  * GET  /api/admin/activity        — 操作流水（分页）
+ * GET  /api/admin/active-users    — 用户活跃度统计（累计/今日/近7天/近30天 + DAU + 排行）
  */
 const express = require('express')
 const jwt = require('jsonwebtoken')
@@ -35,6 +36,7 @@ const {
 const {
   startOfDay,
   endOfDay,
+  startOfDaysAgo,
   formatDate,
   formatTime,
   diffMinutes,
@@ -539,6 +541,130 @@ router.get('/activity', adminAuth, async (req, res, next) => {
         ip: l.ip,
         at: l.createdAt,
       })),
+    })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// ============ 用户活跃度统计（全局，不依赖宝宝） ============
+
+/**
+ * GET /api/admin/active-users?days=7
+ * 统计最近有多少用户在用小程序
+ * 活跃口径：ActivityLog 中出现过的去重 user_id（登录/查看/记录都算活跃）
+ * - summary：累计用户、今日活跃、近7天活跃、近30天活跃、活跃率、今日新增
+ * - daily：近 N 天每日活跃用户数（DAU）
+ * - topUsers：近 N 天最活跃的用户排行
+ */
+router.get('/active-users', adminAuth, async (req, res, next) => {
+  try {
+    const rawDays = req.query.days
+    const numDays = rawDays === undefined ? 7 : Number(rawDays)
+    const days = Math.min(90, Math.max(1, isFinite(numDays) ? numDays : 7))
+    const since = startOfDaysAgo(days - 1)
+
+    // createdAt 映射到 created_at 列；用 literal 避免别名解析问题
+    const createdAtCol = literal('created_at')
+
+    // 累计用户数（未被软删除）
+    const totalUsers = await User.count({ where: { status: 1 } })
+
+    // 各时间窗内的去重活跃用户数
+    const distinctActive = async (from) => {
+      const rows = await ActivityLog.findAll({
+        attributes: [[fn('COUNT', fn('DISTINCT', literal('user_id'))), 'cnt']],
+        where: {
+          userId: { [Op.not]: null },
+          createdAt: { [Op.gte]: from },
+        },
+        raw: true,
+      })
+      return Number(rows[0] && rows[0].cnt) || 0
+    }
+
+    const [todayActive, week7, month30, periodActive] = await Promise.all([
+      distinctActive(startOfDay(new Date())),
+      distinctActive(startOfDaysAgo(6)),
+      distinctActive(startOfDaysAgo(29)),
+      distinctActive(since),
+    ])
+
+    // 今日新增用户
+    const todayNew = await User.count({
+      where: { status: 1, createTime: { [Op.gte]: startOfDay(new Date()) } },
+    })
+
+    // 近 N 天每日活跃 DAU（按天去重 user_id）
+    const dauRows = await ActivityLog.findAll({
+      attributes: [
+        [fn('DATE', createdAtCol), 'd'],
+        [fn('COUNT', fn('DISTINCT', literal('user_id'))), 'cnt'],
+      ],
+      where: { userId: { [Op.not]: null }, createdAt: { [Op.gte]: since } },
+      group: [fn('DATE', createdAtCol)],
+      raw: true,
+    })
+    const dauMap = {}
+    dauRows.forEach((r) => {
+      const key = r.d instanceof Date ? formatDate(r.d) : String(r.d).slice(0, 10)
+      dauMap[key] = Number(r.cnt) || 0
+    })
+    const daily = []
+    for (let i = days - 1; i >= 0; i--) {
+      const d = startOfDaysAgo(i)
+      const key = formatDate(d)
+      daily.push({
+        date: key,
+        label: `${Number(key.slice(5, 7))}/${Number(key.slice(8, 10))}`,
+        active: dauMap[key] || 0,
+      })
+    }
+
+    // 近 N 天最活跃用户排行（按日志条数）
+    const topRows = await ActivityLog.findAll({
+      attributes: [
+        'userId',
+        [fn('COUNT', '*'), 'actions'],
+        [fn('MAX', createdAtCol), 'lastAt'],
+      ],
+      where: { userId: { [Op.not]: null }, createdAt: { [Op.gte]: since } },
+      group: ['userId'],
+      order: [[fn('COUNT', '*'), 'DESC']],
+      limit: 10,
+      raw: true,
+    })
+
+    const userIds = [...new Set(topRows.map((r) => r.userId).filter(Boolean))]
+    const users = userIds.length
+      ? await User.findAll({
+          where: { id: { [Op.in]: userIds } },
+          attributes: ['id', 'nickName'],
+          raw: true,
+        })
+      : []
+    const userMap = new Map(users.map((u) => [u.id, u.nickName]))
+
+    const topUsers = topRows.map((r) => ({
+      userId: r.userId,
+      name: userMap.get(r.userId) || `用户${r.userId}`,
+      actions: Number(r.actions) || 0,
+      lastAt: r.lastAt || null,
+    }))
+
+    res.apiSuccess({
+      days,
+      summary: {
+        totalUsers,
+        todayActive,
+        week7,
+        month30,
+        periodActive,
+        activeRate: totalUsers > 0 ? Math.round((week7 / totalUsers) * 1000) / 10 : 0,
+        todayNew,
+      },
+      daily,
+      topUsers,
     })
   } catch (err) {
     next(err)
