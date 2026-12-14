@@ -94,11 +94,11 @@
     <view class="sheet-title">{{editingId ? '编辑宝宝' : '宝宝特征'}}</view>
     <view class="sheet-close" bindtap="closeSheet">✕</view>
 
-    <!-- 加入已有宝宝：填创建者的添加码或手机号；留空则新建 -->
+    <!-- 加入已有宝宝：填写宝宝特征；留空则新建 -->
     <block wx:if="{{!editingId}}">
-      <view class="sheet-label">第一位家人的添加码或手机号（选填）</view>
-      <input class="input input-code" placeholder="6 位添加码 / 11 位手机号" value="{{joinIdentifier}}" bindinput="onJoinIdentifierInput" maxlength="11" confirm-type="done" />
-      <text class="input-tip">已有宝宝可填添加码或手机号加入；留空则新建宝宝。</text>
+      <view class="sheet-label">宝宝特征（选填）</view>
+      <input class="input input-code" placeholder="请输入宝宝特征" value="{{joinIdentifier}}" bindinput="onJoinIdentifierInput" maxlength="11" confirm-type="done" />
+      <text class="input-tip">留空则新建宝宝。</text>
     </block>
 
     <block wx:if="{{editingId || !joinIdentifier}}">

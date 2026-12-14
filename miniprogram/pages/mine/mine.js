@@ -174,7 +174,7 @@ Page({
       const isPhone = /^1[3-9]\d{9}$/.test(identifier)
       const isCode = /^[A-Z0-9]{6}$/.test(identifier)
       if (!isPhone && !isCode) {
-        wx.showToast({ title: '请输入 6 位添加码或 11 位手机号', icon: 'none' })
+        wx.showToast({ title: '请输入正确的宝宝特征', icon: 'none' })
         return
       }
       this.setData({ submitting: true })
