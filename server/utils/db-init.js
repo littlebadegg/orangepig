@@ -227,6 +227,71 @@ async function seed() {
 }
 
 /**
+ * 幂等补列：确保新增字段已落到物理表
+ *
+ * 背景：历史上 sync({alter}) 因 openid 索引超限一直失败，导致后加的字段
+ * （如 babies.contact_phone）从未真正建进表里，代码却已引用 → 运行时报
+ * "Unknown column"。这里对这类字段显式检查并补列，不依赖 alter 的行为。
+ */
+async function ensureColumns() {
+  const dbName = config.mysql.database
+  // [表名, 列名, 建列 SQL 片段]
+  const wanted = [
+    ['babies', 'contact_phone', 'VARCHAR(20) NULL DEFAULT NULL COMMENT \'家庭联系手机号\''],
+  ]
+  for (const [table, column, definition] of wanted) {
+    try {
+      const [rows] = await sequelize.query(
+        `SELECT COUNT(*) AS c FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = :db AND TABLE_NAME = :t AND COLUMN_NAME = :c`,
+        { replacements: { db: dbName, t: table, c: column } }
+      )
+      if (!Number(rows[0].c)) {
+        await sequelize.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`)
+        console.log(`[DB] 已补列 ${table}.${column}`)
+      }
+    } catch (err) {
+      console.warn(`[DB] 补列 ${table}.${column} 失败:`, err.message)
+    }
+  }
+}
+
+/**
+ * 清理 Sequelize sync({alter}) 反复重建的冗余唯一索引
+ *
+ * 背景：User.openid 设了 unique:true，但 sync({alter}) 每次启动都找不到它
+ * 期望的索引名，于是新建一个 openid_2、openid_3……久而久之撞到 MySQL
+ * 单表 64 索引上限，报 "Too many keys specified; max 64 keys allowed"。
+ * 这里幂等地删除 openid_<数字> 这类冗余索引，只保留原始的 openid（它已是 UNIQUE）。
+ * @returns {number} 删除的索引数
+ */
+async function cleanupDupIndexes() {
+  try {
+    const dbName = config.mysql.database
+    const [rows] = await sequelize.query(
+      `SELECT INDEX_NAME AS idx FROM information_schema.STATISTICS
+       WHERE TABLE_SCHEMA = :db AND TABLE_NAME = 'users'
+         AND INDEX_NAME REGEXP '^openid_[0-9]+$'
+       GROUP BY INDEX_NAME`,
+      { replacements: { db: dbName } }
+    )
+    let removed = 0
+    for (const row of rows) {
+      const name = row.idx
+      if (!/^openid_[0-9]+$/.test(name)) continue // 双保险：只删纯数字后缀
+      await sequelize.query(`ALTER TABLE \`users\` DROP INDEX \`${name}\``)
+      removed++
+    }
+    if (removed > 0) console.log(`[DB] 已清理 ${removed} 个冗余 openid 索引`)
+    return removed
+  } catch (err) {
+    // 清理失败不阻断启动（可能表还不存在等），仅告警
+    console.warn('[DB] 清理冗余索引失败（不影响启动）:', err.message)
+    return 0
+  }
+}
+
+/**
  * 执行初始化（幂等）
  * @param {Object} opts
  * @param {boolean} opts.seedDemo - 是否插入演示数据，默认 true
@@ -239,14 +304,32 @@ async function initDatabase(opts = {}) {
   console.log('[DB] MySQL connected')
 
   await dropLegacyTables()
+
   // alter: true — 补齐旧表新增列（如 users.current_baby_id）
-  // SKIP_SYNC=1：本地反复重启时跳过同步，避免远程库索引被 alter 反复重建累积超限
+  // SKIP_SYNC=1：本地反复重启时跳过同步（会用纯建表模式兜底，见下）
   if (process.env.SKIP_SYNC === '1') {
-    console.log('[DB] 已跳过数据表同步（SKIP_SYNC=1）')
+    console.log('[DB] 跳过 alter 同步（SKIP_SYNC=1），仅确保表存在')
+    await sequelize.sync() // 只建不存在的表，不改动现有表结构、不碰索引
   } else {
-    await sequelize.sync({ alter: true })
+    // 先清理历史累积的冗余索引，腾出名额，避免 sync 时撞 64 上限
+    await cleanupDupIndexes()
+    try {
+      await sequelize.sync({ alter: true })
+    } catch (err) {
+      // 兜底：若仍因索引/列问题失败，再清一次并改为纯建表，保证服务可用
+      if (/Too many keys|Duplicate key name|ER_DUP_KEYNAME|ER_TOO_MANY_KEYS/i.test(err.message)) {
+        console.warn('[DB] sync alter 遇索引问题，清理后重试:', err.message)
+        await cleanupDupIndexes()
+        await sequelize.sync() // 退化为「只建缺失的表」
+      } else {
+        throw err
+      }
+    }
     console.log('[DB] 数据表已同步')
   }
+
+  // 显式补齐历史因 sync 失败而遗漏的列
+  await ensureColumns()
 
   await backfillSharing()
   await seedCareTips()
@@ -256,4 +339,4 @@ async function initDatabase(opts = {}) {
   }
 }
 
-module.exports = { initDatabase, ensureDatabase, dropLegacyTables, seed }
+module.exports = { initDatabase, ensureDatabase, dropLegacyTables, cleanupDupIndexes, ensureColumns, seed }
