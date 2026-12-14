@@ -24,8 +24,7 @@
     <view class="row-between">
       <text class="card-title">我的宝宝</text>
       <view class="row">
-        <text class="add-btn" bindtap="openJoin">+ 加入家人宝宝</text>
-        <text class="add-btn add-btn-main" bindtap="openAdd">+ 添加</text>
+        <text class="add-btn" bindtap="openAdd">+ 添加</text>
       </view>
     </view>
 
@@ -33,7 +32,6 @@
       <text class="empty-icon">👶</text>
       <text>还没有添加宝宝</text>
       <view class="btn btn-primary go-btn" bindtap="openAdd">添加宝宝</view>
-      <view class="btn go-btn" bindtap="openJoin">加入家人的宝宝</view>
     </view>
 
     <view class="baby-item {{item.id === currentBabyId ? 'baby-current' : ''}}" wx:for="{{babies}}" wx:key="id">
@@ -93,28 +91,37 @@
   <!-- ===== 添加/编辑弹窗 ===== -->
   <view class="mask" wx:if="{{showSheet}}" bindtap="closeSheet"></view>
   <view class="sheet" wx:if="{{showSheet}}">
-    <view class="sheet-title">{{editingId ? '编辑宝宝' : '添加宝宝'}}</view>
+    <view class="sheet-title">{{editingId ? '编辑宝宝' : '宝宝特征'}}</view>
     <view class="sheet-close" bindtap="closeSheet">✕</view>
 
-    <view class="sheet-label">昵称</view>
-    <input class="input" placeholder="给宝宝起个名字" value="{{babyName}}" bindinput="onNameInput" maxlength="20" />
+    <!-- 加入已有宝宝：填创建者的添加码或手机号；留空则新建 -->
+    <block wx:if="{{!editingId}}">
+      <view class="sheet-label">第一位家人的添加码或手机号（选填）</view>
+      <input class="input input-code" placeholder="6 位添加码 / 11 位手机号" value="{{joinIdentifier}}" bindinput="onJoinIdentifierInput" maxlength="11" confirm-type="done" />
+      <text class="input-tip">已有宝宝可填添加码或手机号加入；留空则新建宝宝。</text>
+    </block>
 
-    <view class="sheet-label">性别</view>
-    <picker mode="selector" range="{{genderOptions}}" value="{{babyGender}}" bindchange="onGenderChange">
-      <view class="picker">{{genderOptions[babyGender]}}</view>
-    </picker>
+    <block wx:if="{{editingId || !joinIdentifier}}">
+      <view class="sheet-label">昵称</view>
+      <input class="input" placeholder="给宝宝起个名字" value="{{babyName}}" bindinput="onNameInput" maxlength="20" />
 
-    <view class="sheet-label">生日</view>
-    <picker mode="date" value="{{babyBirthday}}" bindchange="onBirthdayChange">
-      <view class="picker">{{babyBirthday || '请选择（可不填）'}}</view>
-    </picker>
+      <view class="sheet-label">性别</view>
+      <picker mode="selector" range="{{genderOptions}}" value="{{babyGender}}" bindchange="onGenderChange">
+        <view class="picker">{{genderOptions[babyGender]}}</view>
+      </picker>
+
+      <view class="sheet-label">生日</view>
+      <picker mode="date" value="{{babyBirthday}}" bindchange="onBirthdayChange">
+        <view class="picker">{{babyBirthday || '请选择（可不填）'}}</view>
+      </picker>
+    </block>
 
     <view class="sheet-label">你是宝宝的</view>
     <picker mode="selector" range="{{relationOptions}}" value="{{myRelationIndex}}" bindchange="onMyRelationChange">
       <view class="picker">{{relationOptions[myRelationIndex]}}</view>
     </picker>
 
-    <view class="btn btn-primary btn-block sheet-btn" bindtap="submitBaby">{{editingId ? '保存' : '添加'}}</view>
+    <view class="btn btn-primary btn-block sheet-btn" bindtap="submitBaby">{{editingId ? '保存' : '完成'}}</view>
   </view>
 
   <!-- ===== 家人弹窗 ===== -->
@@ -133,10 +140,10 @@
         <text class="invite-tip">{{contactPhone || '登记后，家人输入这个手机号即可协作记录'}}</text>
       </view>
       <view class="invite-box" wx:if="{{inviteCode}}">
-        <text class="invite-label">家庭码（备用）</text>
+        <text class="invite-label">添加码</text>
         <text class="invite-code">{{inviteCode}}</text>
         <view class="row invite-ops">
-          <view class="btn btn-ghost invite-btn" bindtap="copyCode">复制家庭码</view>
+          <view class="btn btn-ghost invite-btn" bindtap="copyCode">复制添加码</view>
           <button class="btn btn-primary invite-btn" open-type="share">发送给家人</button>
         </view>
       </view>
@@ -163,34 +170,6 @@
     </view>
 
     <view class="btn btn-block leave-btn" wx:if="{{!familyIsOwner}}" bindtap="onLeaveFromSheet">退出这个宝宝</view>
-  </view>
-
-  <!-- ===== 加入宝宝弹窗 ===== -->
-  <view class="mask" wx:if="{{showJoin}}" bindtap="closeJoin"></view>
-  <view class="sheet" wx:if="{{showJoin}}">
-    <view class="sheet-title">加入家人的宝宝</view>
-    <view class="sheet-close" bindtap="closeJoin">✕</view>
-
-    <view class="join-tabs">
-      <view class="join-tab {{joinMode === 'phone' ? 'active' : ''}}" data-mode="phone" bindtap="switchJoinMode">手机号加入</view>
-      <view class="join-tab {{joinMode === 'code' ? 'active' : ''}}" data-mode="code" bindtap="switchJoinMode">家庭码加入</view>
-    </view>
-
-    <block wx:if="{{joinMode === 'phone'}}">
-      <view class="sheet-label">家长登记的手机号</view>
-      <input class="input input-code" type="number" placeholder="请输入 11 位手机号" value="{{joinPhoneValue}}" bindinput="onJoinPhoneInput" maxlength="11" />
-    </block>
-    <block wx:else>
-      <view class="sheet-label">家庭码</view>
-      <input class="input input-code" placeholder="请输入 6 位家庭码" value="{{joinCode}}" bindinput="onJoinCodeInput" maxlength="6" />
-    </block>
-
-    <view class="sheet-label">你是宝宝的</view>
-    <picker mode="selector" range="{{relationOptions}}" value="{{joinRelationIndex}}" bindchange="onJoinRelationChange">
-      <view class="picker">{{relationOptions[joinRelationIndex]}}</view>
-    </picker>
-
-    <view class="btn btn-primary btn-block sheet-btn" bindtap="submitJoin">加入</view>
   </view>
 
 </view>

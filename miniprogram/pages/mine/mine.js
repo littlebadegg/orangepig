@@ -21,6 +21,8 @@ Page({
     genderOptions: GENDER_OPTIONS,
     relationOptions: RELATION_OPTIONS,
     myRelationIndex: 0,
+    // 添加时可填创建者的添加码或手机号；留空则新建宝宝
+    joinIdentifier: '',
 
     // 家人弹窗
     showFamily: false,
@@ -31,13 +33,6 @@ Page({
     contactPhone: '',
     bindPhoneValue: '',
     members: [],
-
-    // 加入宝宝弹窗（joinMode: phone 手机号 / code 邀请码）
-    showJoin: false,
-    joinMode: 'phone',
-    joinCode: '',
-    joinPhoneValue: '',
-    joinRelationIndex: 1,
 
     submitting: false,
 
@@ -96,6 +91,7 @@ Page({
       babyGender: 0,
       babyBirthday: '',
       myRelationIndex: 0,
+      joinIdentifier: '',
     })
   },
 
@@ -110,6 +106,7 @@ Page({
       babyBirthday: birthday || '',
       // 带出当前称谓，方便修改或补充
       myRelationIndex: idx >= 0 ? idx : 0,
+      joinIdentifier: '',
     })
   },
 
@@ -119,6 +116,10 @@ Page({
 
   onNameInput(e) {
     this.setData({ babyName: e.detail.value })
+  },
+
+  onJoinIdentifierInput(e) {
+    this.setData({ joinIdentifier: e.detail.value })
   },
 
   onGenderChange(e) {
@@ -134,39 +135,74 @@ Page({
   },
 
   async submitBaby() {
-    const { babyName, babyGender, babyBirthday, editingId, myRelationIndex } = this.data
-    const name = (babyName || '').trim()
+    const { babyName, babyGender, babyBirthday, editingId, myRelationIndex, joinIdentifier } = this.data
+    const relation = RELATION_OPTIONS[myRelationIndex] || ''
+    const identifier = (joinIdentifier || '').trim().toUpperCase()
 
-    if (!name) {
-      wx.showToast({ title: '请输入宝宝昵称', icon: 'none' })
-      return
-    }
-
-    this.setData({ submitting: true })
-    try {
-      const payload = {
-        name,
-        gender: babyGender,
-        birthday: babyBirthday || null,
+    // 编辑模式：仍走原来的保存逻辑
+    if (editingId) {
+      const name = (babyName || '').trim()
+      if (!name) {
+        wx.showToast({ title: '请输入宝宝昵称', icon: 'none' })
+        return
       }
-      if (editingId) {
-        await babyService.update(editingId, payload)
+      this.setData({ submitting: true })
+      try {
+        await babyService.update(editingId, { name, gender: babyGender, birthday: babyBirthday || null })
         // 称谓也一并保存（补充/修改自己是宝宝的谁）
         // 后端版本落后时该接口可能 404，不能因此让名字保存失败
         let relSaved = true
         try {
-          await babyService.updateMyRelation(editingId, RELATION_OPTIONS[myRelationIndex] || '')
+          await babyService.updateMyRelation(editingId, relation)
         } catch (relErr) {
           console.warn('[mine] 称谓保存失败:', relErr)
           relSaved = false
         }
         wx.showToast({ title: relSaved ? '已保存' : '名字已保存，称谓保存失败', icon: 'none' })
-      } else {
-        payload.relation = RELATION_OPTIONS[myRelationIndex] || ''
-        await babyService.create(payload)
-        wx.showToast({ title: '宝宝已添加', icon: 'none' })
+        this.setData({ showSheet: false })
+        await this.refresh()
+      } catch (err) {
+        wx.showToast({ title: err.message || '保存失败', icon: 'none' })
+      } finally {
+        this.setData({ submitting: false })
       }
+      return
+    }
+
+    // 新建模式：填了添加码/手机号 → 加入已有宝宝；留空 → 新建
+    if (identifier) {
+      const isPhone = /^1[3-9]\d{9}$/.test(identifier)
+      const isCode = /^[A-Z0-9]{6}$/.test(identifier)
+      if (!isPhone && !isCode) {
+        wx.showToast({ title: '请输入 6 位添加码或 11 位手机号', icon: 'none' })
+        return
+      }
+      this.setData({ submitting: true })
+      try {
+        const baby = isPhone
+          ? await babyService.joinPhone({ phone: identifier, relation })
+          : await babyService.join({ code: identifier, relation })
+        this.setData({ showSheet: false })
+        wx.showToast({ title: `已加入 ${baby.name}`, icon: 'none' })
+        await this.refresh()
+      } catch (err) {
+        wx.showToast({ title: err.message || '加入失败', icon: 'none' })
+      } finally {
+        this.setData({ submitting: false })
+      }
+      return
+    }
+
+    const name = (babyName || '').trim()
+    if (!name) {
+      wx.showToast({ title: '请输入宝宝昵称', icon: 'none' })
+      return
+    }
+    this.setData({ submitting: true })
+    try {
+      await babyService.create({ name, gender: babyGender, birthday: babyBirthday || null, relation })
       this.setData({ showSheet: false })
+      wx.showToast({ title: '宝宝已添加', icon: 'none' })
       await this.refresh()
     } catch (err) {
       wx.showToast({ title: err.message || '保存失败', icon: 'none' })
@@ -236,7 +272,7 @@ Page({
     if (!inviteCode) return
     wx.setClipboardData({
       data: inviteCode,
-      success: () => wx.showToast({ title: '家庭码已复制', icon: 'none' }),
+      success: () => wx.showToast({ title: '添加码已复制', icon: 'none' }),
     })
   },
 
@@ -328,74 +364,6 @@ Page({
         }
       },
     })
-  },
-
-  // ============ 加入宝宝（手机号 / 家庭码）============
-
-  openJoin() {
-    this.setData({
-      showJoin: true,
-      joinMode: 'phone',
-      joinCode: '',
-      joinPhoneValue: '',
-      joinRelationIndex: 1,
-    })
-  },
-
-  closeJoin() {
-    this.setData({ showJoin: false })
-  },
-
-  switchJoinMode(e) {
-    this.setData({ joinMode: e.currentTarget.dataset.mode })
-  },
-
-  onJoinCodeInput(e) {
-    this.setData({ joinCode: e.detail.value })
-  },
-
-  onJoinPhoneInput(e) {
-    this.setData({ joinPhoneValue: e.detail.value })
-  },
-
-  onJoinRelationChange(e) {
-    this.setData({ joinRelationIndex: parseInt(e.detail.value) })
-  },
-
-  async submitJoin() {
-    const { joinMode, joinCode, joinPhoneValue, joinRelationIndex } = this.data
-    const relation = RELATION_OPTIONS[joinRelationIndex] || ''
-
-    let payload
-    if (joinMode === 'phone') {
-      const phone = (joinPhoneValue || '').replace(/[\s\-+]/g, '')
-      if (!/^1[3-9]\d{9}$/.test(phone)) {
-        wx.showToast({ title: '请输入正确的 11 位手机号', icon: 'none' })
-        return
-      }
-      payload = { phone, relation }
-    } else {
-      const code = (joinCode || '').trim().toUpperCase()
-      if (code.length !== 6) {
-        wx.showToast({ title: '请输入 6 位家庭码', icon: 'none' })
-        return
-      }
-      payload = { code, relation }
-    }
-
-    this.setData({ submitting: true })
-    try {
-      const baby = joinMode === 'phone'
-        ? await babyService.joinPhone(payload)
-        : await babyService.join(payload)
-      this.setData({ showJoin: false })
-      wx.showToast({ title: `已加入 ${baby.name}`, icon: 'none' })
-      await this.refresh()
-    } catch (err) {
-      wx.showToast({ title: err.message || '加入失败', icon: 'none' })
-    } finally {
-      this.setData({ submitting: false })
-    }
   },
 
   // ============ 账号 ============
