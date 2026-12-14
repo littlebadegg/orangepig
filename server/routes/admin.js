@@ -9,6 +9,7 @@
  * GET  /api/admin/portrait        — 宝宝画像：活跃度排行 + 登录查看日志 + 作息规律 + 喂养趋势
  * GET  /api/admin/activity        — 操作流水（分页）
  * GET  /api/admin/active-users    — 用户活跃度统计（累计/今日/近7天/近30天 + DAU + 排行）
+ * GET  /api/admin/family-rank     — 全局家人活跃度排行（跨所有宝宝，周/半月/月/半年/年）
  */
 const express = require('express')
 const jwt = require('jsonwebtoken')
@@ -665,6 +666,229 @@ router.get('/active-users', adminAuth, async (req, res, next) => {
       },
       daily,
       topUsers,
+    })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// ============ 全局家人活跃度排行（跨所有宝宝，按家庭/宝宝维度） ============
+
+/** 预置时间窗：周 / 半月 / 月 / 半年 / 年 */
+const FAMILY_PERIODS = {
+  week: { days: 7, label: '近一周' },
+  halfmonth: { days: 15, label: '近半月' },
+  month: { days: 30, label: '近一月' },
+  halfyear: { days: 180, label: '近半年' },
+  year: { days: 365, label: '近一年' },
+}
+
+/**
+ * GET /api/admin/family-rank?period=week&days=
+ * 所有宝宝的「家庭活跃度」排行（不再是单个宝宝内部排行）
+ * - families：每个宝宝=一个家庭，按活跃分排序（记录数 + 操作数）
+ * - topMembers：跨所有宝宝的最活跃家人排行
+ * period 取 week/halfmonth/month/halfyear/year；也可用 days 自定义（1~366）
+ */
+router.get('/family-rank', adminAuth, async (req, res, next) => {
+  try {
+    const periodKey = String(req.query.period || 'week')
+    const preset = FAMILY_PERIODS[periodKey] || FAMILY_PERIODS.week
+    let days = preset.days
+    let isCustom = false
+    if (req.query.days !== undefined) {
+      const d = Number(req.query.days)
+      if (isFinite(d) && d >= 1) {
+        days = Math.min(366, Math.floor(d))
+        // 显式传 days 且与当前预设不符时，标记为自定义
+        isCustom = days !== preset.days
+      }
+    }
+    const since = startOfDaysAgo(days - 1)
+    const until = endOfDay(new Date())
+    const timeWhere = { [Op.between]: [since, until] }
+    const createdCol = literal('created_at')
+
+    // 宝宝 + 成员 + 用户
+    const babies = await Baby.findAll({ where: { status: 1 }, raw: true })
+    const babyIds = babies.map((b) => b.id)
+    const members = babyIds.length
+      ? await BabyMember.findAll({ where: { babyId: { [Op.in]: babyIds }, status: 1 }, raw: true })
+      : []
+    const userIds = [...new Set(members.map((m) => m.userId).filter(Boolean))]
+    const users = userIds.length
+      ? await User.findAll({
+          where: { id: { [Op.in]: userIds } },
+          attributes: ['id', 'nickName'],
+          raw: true,
+        })
+      : []
+    const userMap = new Map(users.map((u) => [u.id, u.nickName]))
+    const memberByBaby = new Map()
+    members.forEach((m) => {
+      if (!memberByBaby.has(m.babyId)) memberByBaby.set(m.babyId, [])
+      memberByBaby.get(m.babyId).push(m)
+    })
+
+    // ---- 记录聚合：按宝宝 / 按用户 ----
+    const recByBaby = new Map() // babyId -> { n, users:Set }
+    const recByUser = new Map() // userId  -> { n, babies:Set }
+    const addRec = (rows) => {
+      rows.forEach((r) => {
+        if (r.babyId) {
+          if (!recByBaby.has(r.babyId)) recByBaby.set(r.babyId, { n: 0, users: new Set() })
+          const x = recByBaby.get(r.babyId)
+          x.n += 1
+          if (r.userId) x.users.add(r.userId)
+        }
+        if (r.userId) {
+          if (!recByUser.has(r.userId)) recByUser.set(r.userId, { n: 0, babies: new Set() })
+          const x = recByUser.get(r.userId)
+          x.n += 1
+          if (r.babyId) x.babies.add(r.babyId)
+        }
+      })
+    }
+    const recordModels = [
+      [FeedingRecord, 'time'],
+      [DiaperRecord, 'time'],
+      [ExerciseRecord, 'time'],
+      [GrowthRecord, 'time'],
+      [TemperatureRecord, 'time'],
+      [SpitUpRecord, 'time'],
+      [BathRecord, 'time'],
+      [WaterRecord, 'time'],
+      [SupplementRecord, 'time'],
+      [SleepRecord, 'startTime'],
+    ]
+    await Promise.all(
+      recordModels.map(async ([Model, field]) => {
+        const rows = await Model.findAll({
+          attributes: ['babyId', 'userId'],
+          where: { status: 1, [field]: timeWhere },
+          raw: true,
+        })
+        addRec(rows)
+      })
+    )
+
+    // ---- 操作日志聚合（MySQL 条件求和，避免拉全表） ----
+    const logAggAttrs = (groupCol) => [
+      groupCol,
+      [fn('COUNT', literal('*')), 'actions'],
+      [fn('SUM', literal("action = 'login'")), 'logins'],
+      [fn('SUM', literal("action = 'view_timeline'")), 'views'],
+      [fn('MAX', createdCol), 'lastAt'],
+    ]
+    const [logByBabyRows, logByUserRows, logPairRows] = await Promise.all([
+      ActivityLog.findAll({
+        attributes: logAggAttrs('babyId'),
+        where: { createdAt: timeWhere, babyId: { [Op.not]: null } },
+        group: ['babyId'],
+        raw: true,
+      }),
+      ActivityLog.findAll({
+        attributes: logAggAttrs('userId'),
+        where: { createdAt: timeWhere, userId: { [Op.not]: null } },
+        group: ['userId'],
+        raw: true,
+      }),
+      // 每个宝宝在窗口内出现过的去重用户 → 计算「活跃家人」
+      ActivityLog.findAll({
+        attributes: [literal('baby_id'), literal('user_id')],
+        where: {
+          createdAt: timeWhere,
+          babyId: { [Op.not]: null },
+          userId: { [Op.not]: null },
+        },
+        group: [literal('baby_id'), literal('user_id')],
+        raw: true,
+      }),
+    ])
+
+    const logBabyMap = new Map(logByBabyRows.map((r) => [Number(r.babyId), r]))
+    const logUserMap = new Map(logByUserRows.map((r) => [Number(r.userId), r]))
+    const logUsersByBaby = new Map()
+    logPairRows.forEach((r) => {
+      const b = Number(r.baby_id)
+      const u = Number(r.user_id)
+      if (!logUsersByBaby.has(b)) logUsersByBaby.set(b, new Set())
+      logUsersByBaby.get(b).add(u)
+    })
+    const toNum = (v) => Number(v) || 0
+
+    // ---- 家庭（宝宝）排行 ----
+    const families = babies.map((b) => {
+      const ms = memberByBaby.get(b.id) || []
+      const rb = recByBaby.get(b.id) || { n: 0, users: new Set() }
+      const lb = logBabyMap.get(b.id) || {}
+      const activeSet = new Set([...rb.users, ...(logUsersByBaby.get(b.id) || [])])
+      const owner = ms.find((m) => m.role === 'owner')
+      return {
+        babyId: b.id,
+        name: b.name,
+        gender: b.gender,
+        birthday: b.birthday,
+        ownerName: owner ? userMap.get(owner.userId) || '' : userMap.get(b.userId) || '',
+        memberCount: ms.length,
+        activeMembers: activeSet.size,
+        recordCount: rb.n,
+        actionCount: toNum(lb.actions),
+        loginCount: toNum(lb.logins),
+        viewCount: toNum(lb.views),
+        lastActiveAt: lb.lastAt || null,
+        score: rb.n + toNum(lb.actions),
+      }
+    })
+    families.sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.recordCount - a.recordCount ||
+        b.activeMembers - a.activeMembers
+    )
+    families.forEach((f, i) => {
+      f.rank = i + 1
+    })
+
+    // ---- 跨宝宝家人排行 ----
+    const topMembers = [...userMap.keys()]
+      .map((uid) => {
+        const ru = recByUser.get(uid) || { n: 0, babies: new Set() }
+        const lu = logUserMap.get(uid) || {}
+        return {
+          userId: uid,
+          name: userMap.get(uid) || `用户${uid}`,
+          babyCount: ru.babies.size,
+          recordCount: ru.n,
+          actionCount: toNum(lu.actions),
+          loginCount: toNum(lu.logins),
+          viewCount: toNum(lu.views),
+          lastAt: lu.lastAt || null,
+          score: ru.n + toNum(lu.actions),
+        }
+      })
+      .sort((a, b) => b.score - a.score || b.recordCount - a.recordCount)
+      .slice(0, 20)
+    topMembers.forEach((m, i) => {
+      m.rank = i + 1
+    })
+
+    const totalActions = logByBabyRows.reduce((s, r) => s + toNum(r.actions), 0)
+    res.apiSuccess({
+      period: FAMILY_PERIODS[periodKey] && !isCustom ? periodKey : 'custom',
+      periodLabel: FAMILY_PERIODS[periodKey] && !isCustom ? preset.label : `近 ${days} 天`,
+      days,
+      from: formatDate(since),
+      to: formatDate(until),
+      summary: {
+        families: babies.length,
+        activeFamilies: families.filter((f) => f.activeMembers > 0).length,
+        members: userIds.length,
+        records: [...recByBaby.values()].reduce((s, x) => s + x.n, 0),
+        actions: totalActions,
+      },
+      families,
+      topMembers,
     })
   } catch (err) {
     next(err)

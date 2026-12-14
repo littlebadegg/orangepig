@@ -253,6 +253,35 @@
   .rank-cnt { font-size: 12px; color: var(--sub); }
   .rank-cnt b { color: var(--brand-deep); }
 
+  /* ============ 全局家庭活跃度排行卡片 ============ */
+  .fr-card { margin-bottom: 16px; }
+  .fr-periods { display: flex; gap: 6px; flex-wrap: wrap; }
+  .fr-period {
+    font-size: 12px; padding: 6px 12px; border-radius: 9px;
+    color: var(--sub); border: 1px solid var(--line);
+    background: var(--card); transition: all .15s;
+  }
+  .fr-period:hover { border-color: #ffd0b8; color: var(--brand-deep); }
+  .fr-period.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .fr-body { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; margin-top: 16px; }
+  .fr-list { display: flex; flex-direction: column; }
+  .fr-row { padding: 10px 0; border-bottom: 1px dashed var(--line-soft); }
+  .fr-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .fr-row-top { display: flex; align-items: center; gap: 8px; }
+  .fr-no { width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-deep); font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .fr-no.top { background: var(--brand); color: #fff; }
+  .fr-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fr-sub { font-size: 11px; color: var(--muted); }
+  .fr-score { margin-left: auto; font-size: 12px; color: var(--sub); white-space: nowrap; }
+  .fr-score b { color: var(--brand-deep); font-size: 14px; }
+  .fr-bar-track { height: 6px; background: #f6efe8; border-radius: 5px; overflow: hidden; margin-top: 7px; }
+  .fr-bar-fill { height: 100%; border-radius: 5px; background: linear-gradient(90deg, #ffb187, #ff7a45); }
+  .fr-meta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 5px; font-size: 10.5px; color: var(--muted); }
+  .fr-meta b { color: var(--sub); font-weight: 600; }
+  .fr-zero { opacity: .62; }
+  .fr-member-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--line-soft); }
+  .fr-member-row:last-child { border-bottom: none; }
+
   /* ============ 活跃度排行 ============ */
   .member {
     padding: 14px 0;
@@ -369,6 +398,7 @@
     .span-8, .span-6, .span-4 { grid-column: span 12; }
     .stats { grid-template-columns: repeat(3, 1fr); }
     .active-body { grid-template-columns: 1fr; }
+    .fr-body { grid-template-columns: 1fr; }
     .active-stats { grid-template-columns: repeat(2, 1fr); }
   }
   @media (max-width: 620px) {
@@ -446,6 +476,39 @@
     </div>
   </div>
 
+  <!-- ============ 全局家庭活跃度排行（跨所有宝宝） ============ -->
+  <div class="card fr-card">
+    <div class="card-head">
+      <div>
+        <div class="card-title">家人活跃度排行 · 全部宝宝</div>
+        <div class="card-desc" id="frDesc">按家庭统计记录与操作活跃度，支持周 / 半月 / 月 / 半年 / 年</div>
+      </div>
+      <div class="fr-periods" id="frPeriods">
+        <button class="fr-period on" data-period="week">近一周</button>
+        <button class="fr-period" data-period="halfmonth">近半月</button>
+        <button class="fr-period" data-period="month">近一月</button>
+        <button class="fr-period" data-period="halfyear">近半年</button>
+        <button class="fr-period" data-period="year">近一年</button>
+      </div>
+    </div>
+    <div class="stats active-stats" id="frStats">
+      <div class="stat"><div class="stat-label">家庭数</div><div class="stat-value" id="frFamilies">—</div><div class="stat-foot" id="frActiveFamilies">&nbsp;</div></div>
+      <div class="stat"><div class="stat-label">家人总数</div><div class="stat-value" id="frMembers">—</div><div class="stat-foot">所有宝宝成员</div></div>
+      <div class="stat"><div class="stat-label">记录总数</div><div class="stat-value" id="frRecords">—</div><div class="stat-foot">区间内有效记录</div></div>
+      <div class="stat"><div class="stat-label">操作数</div><div class="stat-value" id="frActions">—</div><div class="stat-foot">登录 / 查看 / 记录</div></div>
+    </div>
+    <div class="fr-body">
+      <div>
+        <div class="sub-title">家庭排行（每个宝宝 = 一个家庭）</div>
+        <div class="fr-list" id="frFamilyList"><div class="loading">加载中…</div></div>
+      </div>
+      <div>
+        <div class="sub-title">最活跃的家人（跨宝宝）</div>
+        <div class="active-rank" id="frMemberList"><div class="loading">加载中…</div></div>
+      </div>
+    </div>
+  </div>
+
   <div class="grid">
     <div class="card span-12">
       <div class="card-head">
@@ -514,7 +577,7 @@
 <script>
 (function () {
   var TOKEN_KEY = 'orangepig_admin_token'
-  var state = { token: '', babies: [], babyId: null, days: 7, data: null, logFilter: 'all' }
+  var state = { token: '', babies: [], babyId: null, days: 7, frPeriod: 'week', data: null, logFilter: 'all' }
 
   var $ = function (id) { return document.getElementById(id) }
 
@@ -589,6 +652,7 @@
         $('pwdInput').value = ''
         showApp()
         loadActiveUsers()
+        loadFamilyRank()
         loadBabies()
       })
       .catch(function (e) {
@@ -607,6 +671,14 @@
     return api('/active-users?days=' + state.days)
       .then(function (data) {
         renderActiveUsers(data)
+      })
+      .catch(function (e) { toast(e.message) })
+  }
+
+  function loadFamilyRank() {
+    return api('/family-rank?period=' + state.frPeriod)
+      .then(function (data) {
+        renderFamilyRank(data)
       })
       .catch(function (e) { toast(e.message) })
   }
@@ -745,6 +817,54 @@
           '</div>'
         }).join('')
       : '<div class="empty">近 ' + data.days + ' 天暂无活跃用户</div>'
+  }
+
+  function renderFamilyRank(data) {
+    var s = data.summary || {}
+    $('frFamilies').textContent = fmtNum(s.families)
+    $('frActiveFamilies').textContent = '有活跃 ' + (s.activeFamilies || 0) + ' 个家庭'
+    $('frMembers').textContent = fmtNum(s.members)
+    $('frRecords').textContent = fmtNum(s.records)
+    $('frActions').textContent = fmtNum(s.actions)
+    $('frDesc').textContent = data.periodLabel + '（' + data.from + ' ~ ' + data.to + '）· 按家庭统计记录与操作活跃度'
+
+    // 家庭排行
+    var fams = data.families || []
+    var maxScore = Math.max.apply(null, fams.map(function (f) { return f.score || 0 })) || 1
+    $('frFamilyList').innerHTML = fams.length
+      ? fams.map(function (f) {
+          var pct = Math.round(((f.score || 0) / maxScore) * 100)
+          var meta = [
+            '<span><b>' + (f.memberCount || 0) + '</b> 位家人</span>',
+            '<span>活跃 <b>' + (f.activeMembers || 0) + '</b> 人</span>',
+            '<span>记录 <b>' + (f.recordCount || 0) + '</b></span>',
+            '<span>查看 <b>' + (f.viewCount || 0) + '</b></span>',
+            '<span>最近 ' + fmtAgo(f.lastActiveAt) + '</span>',
+          ]
+          return '<div class="fr-row' + ((f.score || 0) === 0 ? ' fr-zero' : '') + '">' +
+            '<div class="fr-row-top">' +
+              '<span class="fr-no' + (f.rank <= 3 ? ' top' : '') + '">' + f.rank + '</span>' +
+              '<span class="fr-name">' + esc(f.name) + '</span>' +
+              (f.ownerName ? '<span class="fr-sub">' + esc(f.ownerName) + '</span>' : '') +
+              '<span class="fr-score"><b>' + (f.score || 0) + '</b> 分</span>' +
+            '</div>' +
+            '<div class="fr-bar-track"><div class="fr-bar-fill" style="width:' + pct + '%"></div></div>' +
+            '<div class="fr-meta">' + meta.join('') + '</div>' +
+          '</div>'
+        }).join('')
+      : '<div class="empty">暂无宝宝家庭</div>'
+
+    // 家人排行（跨宝宝）
+    var members = data.topMembers || []
+    $('frMemberList').innerHTML = members.length
+      ? members.map(function (m, i) {
+          return '<div class="fr-member-row">' +
+            '<span class="rank-no' + (i < 3 ? ' top' : '') + '">' + (i + 1) + '</span>' +
+            '<span class="rank-name">' + esc(m.name) + '</span>' +
+            '<span class="rank-cnt"><b>' + (m.score || 0) + '</b> 分</span>' +
+          '</div>'
+        }).join('')
+      : '<div class="empty">' + data.periodLabel + '暂无活跃家人</div>'
   }
 
   function renderOverview(data) {
@@ -894,7 +1014,16 @@
   $('loginBtn').addEventListener('click', login)
   $('pwdInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') login() })
   $('logoutBtn').addEventListener('click', function () { logout() })
-  $('refreshBtn').addEventListener('click', function () { loadActiveUsers(); loadPortrait(); toast('已刷新') })
+  $('refreshBtn').addEventListener('click', function () { loadActiveUsers(); loadFamilyRank(); loadPortrait(); toast('已刷新') })
+
+  $('frPeriods').addEventListener('click', function (e) {
+    var btn = e.target.closest('.fr-period')
+    if (!btn) return
+    Array.prototype.forEach.call($('frPeriods').children, function (b) { b.classList.remove('on') })
+    btn.classList.add('on')
+    state.frPeriod = btn.dataset.period
+    loadFamilyRank()
+  })
 
   $('babySelect').addEventListener('change', function (e) {
     state.babyId = Number(e.target.value)
@@ -920,6 +1049,7 @@
     state.token = saved
     showApp()
     loadActiveUsers()
+    loadFamilyRank()
     loadBabies()
   } else {
     showLogin()
