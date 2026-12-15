@@ -223,7 +223,6 @@
         <text class="record-sub" wx:if="{{item.kind === 'sleep'}}">{{item.subtitle}}</text>
         <text class="record-tag" wx:if="{{item.tagText}}">{{item.tagText}}</text>
         <text class="record-sub" wx:if="{{item.note}}">{{item.note}}</text>
-        <text class="record-by" wx:if="{{item.recorder}}">{{item.recorder}}记的</text>
       </view>
       <text class="record-time">{{item.timeText}}</text>
       <view class="record-del" data-kind="{{item.kind}}" data-id="{{item.id}}" catchtap="onDeleteRecord">✕</view>

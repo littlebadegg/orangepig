@@ -374,7 +374,7 @@
   margin-left: auto;
 }
 
-/* 记录人：家人一起记的时候显示这条是谁录的 */
+/* 记录来源标注（当前不展示） */
 .record-by {
   font-size: 22rpx;
   color: #ff9a6c;

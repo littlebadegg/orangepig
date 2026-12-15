@@ -28,24 +28,24 @@ function select(id) {
   return post(`/babies/${id}/select`)
 }
 
-// ============ 家人共享 ============
+// ============ 兼容历史数据的宝宝关联接口（小程序端暂无入口） ============
 
-/** 生成 / 获取邀请码（仅创建者） */
+/** 获取宝宝关联码 */
 function invite(id) {
   return post(`/babies/${id}/invite`)
 }
 
-/** 邀请码详情：看看是谁邀请的 */
+/** 关联码详情 */
 function inviteInfo(code) {
   return get(`/babies/invite-info/${code}`)
 }
 
-/** 凭邀请码加入宝宝 { code, relation } */
+/** 凭关联码关联宝宝 { code, relation } */
 function join(data) {
   return post('/babies/join', data)
 }
 
-/** 登记 / 修改家庭手机号（仅创建者）{ phone } */
+/** 登记 / 修改联系手机号 */
 function bindPhone(babyId, phone) {
   return post(`/babies/${babyId}/bind-phone`, { phone })
 }
@@ -55,17 +55,17 @@ function byPhone(phone) {
   return get(`/babies/by-phone/${encodeURIComponent(phone)}`)
 }
 
-/** 凭手机号加入宝宝 { phone, relation } */
+/** 凭手机号关联宝宝 { phone, relation } */
 function joinPhone(data) {
   return post('/babies/join-phone', data)
 }
 
-/** 家庭成员列表 */
+/** 宝宝联系人列表 */
 function members(id) {
   return get(`/babies/${id}/members`)
 }
 
-/** 修改成员称呼 { relation } */
+/** 修改联系人称呼 { relation } */
 function updateRelation(babyId, userId, relation) {
   return put(`/babies/${babyId}/members/${userId}`, { relation })
 }
@@ -75,12 +75,12 @@ function updateMyRelation(babyId, relation) {
   return put(`/babies/${babyId}/my-relation`, { relation })
 }
 
-/** 移除成员（仅创建者） */
+/** 移除联系人 */
 function removeMember(babyId, userId) {
   return del(`/babies/${babyId}/members/${userId}`)
 }
 
-/** 退出这个宝宝 */
+/** 从当前账号移除宝宝 */
 function leave(id) {
   return post(`/babies/${id}/leave`)
 }

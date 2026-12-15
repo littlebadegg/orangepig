@@ -1,11 +1,11 @@
 /**
- * 我的 — 宝宝管理 + 家人共享
+ * 我的 — 宝宝管理
  */
 const babyService = require('../../services/baby')
 const { genderText } = require('../../utils/format')
 
 const GENDER_OPTIONS = ['未知', '男宝', '女宝']
-const RELATION_OPTIONS = ['妈妈', '爸爸', '爷爷', '奶奶', '外公', '外婆', '月嫂', '其他家人']
+const RELATION_OPTIONS = ['妈妈', '爸爸', '爷爷', '奶奶', '外公', '外婆', '月嫂', '其他']
 
 Page({
   data: {
@@ -21,18 +21,6 @@ Page({
     genderOptions: GENDER_OPTIONS,
     relationOptions: RELATION_OPTIONS,
     myRelationIndex: 0,
-    // 添加时可填创建者的添加码或手机号；留空则新建宝宝
-    joinIdentifier: '',
-
-    // 家人弹窗
-    showFamily: false,
-    familyBabyId: null,
-    familyBabyName: '',
-    familyIsOwner: false,
-    inviteCode: '',
-    contactPhone: '',
-    bindPhoneValue: '',
-    members: [],
 
     submitting: false,
 
@@ -91,7 +79,6 @@ Page({
       babyGender: 0,
       babyBirthday: '',
       myRelationIndex: 0,
-      joinIdentifier: '',
     })
   },
 
@@ -104,9 +91,7 @@ Page({
       babyName: name || '',
       babyGender: parseInt(gender) || 0,
       babyBirthday: birthday || '',
-      // 带出当前称谓，方便修改或补充
       myRelationIndex: idx >= 0 ? idx : 0,
-      joinIdentifier: '',
     })
   },
 
@@ -116,10 +101,6 @@ Page({
 
   onNameInput(e) {
     this.setData({ babyName: e.detail.value })
-  },
-
-  onJoinIdentifierInput(e) {
-    this.setData({ joinIdentifier: e.detail.value })
   },
 
   onGenderChange(e) {
@@ -135,21 +116,19 @@ Page({
   },
 
   async submitBaby() {
-    const { babyName, babyGender, babyBirthday, editingId, myRelationIndex, joinIdentifier } = this.data
+    const { babyName, babyGender, babyBirthday, editingId, myRelationIndex } = this.data
+    const name = (babyName || '').trim()
     const relation = RELATION_OPTIONS[myRelationIndex] || ''
-    const identifier = (joinIdentifier || '').trim().toUpperCase()
 
-    // 编辑模式：仍走原来的保存逻辑
-    if (editingId) {
-      const name = (babyName || '').trim()
-      if (!name) {
-        wx.showToast({ title: '请输入宝宝昵称', icon: 'none' })
-        return
-      }
-      this.setData({ submitting: true })
-      try {
+    if (!name) {
+      wx.showToast({ title: '请输入宝宝昵称', icon: 'none' })
+      return
+    }
+
+    this.setData({ submitting: true })
+    try {
+      if (editingId) {
         await babyService.update(editingId, { name, gender: babyGender, birthday: babyBirthday || null })
-        // 称谓也一并保存（补充/修改自己是宝宝的谁）
         // 后端版本落后时该接口可能 404，不能因此让名字保存失败
         let relSaved = true
         try {
@@ -159,50 +138,11 @@ Page({
           relSaved = false
         }
         wx.showToast({ title: relSaved ? '已保存' : '名字已保存，称谓保存失败', icon: 'none' })
-        this.setData({ showSheet: false })
-        await this.refresh()
-      } catch (err) {
-        wx.showToast({ title: err.message || '保存失败', icon: 'none' })
-      } finally {
-        this.setData({ submitting: false })
+      } else {
+        await babyService.create({ name, gender: babyGender, birthday: babyBirthday || null, relation })
+        wx.showToast({ title: '宝宝已添加', icon: 'none' })
       }
-      return
-    }
-
-    // 新建模式：填了添加码/手机号 → 加入已有宝宝；留空 → 新建
-    if (identifier) {
-      const isPhone = /^1[3-9]\d{9}$/.test(identifier)
-      const isCode = /^[A-Z0-9]{6}$/.test(identifier)
-      if (!isPhone && !isCode) {
-        wx.showToast({ title: '请输入正确的宝宝特征', icon: 'none' })
-        return
-      }
-      this.setData({ submitting: true })
-      try {
-        const baby = isPhone
-          ? await babyService.joinPhone({ phone: identifier, relation })
-          : await babyService.join({ code: identifier, relation })
-        this.setData({ showSheet: false })
-        wx.showToast({ title: `已加入 ${baby.name}`, icon: 'none' })
-        await this.refresh()
-      } catch (err) {
-        wx.showToast({ title: err.message || '加入失败', icon: 'none' })
-      } finally {
-        this.setData({ submitting: false })
-      }
-      return
-    }
-
-    const name = (babyName || '').trim()
-    if (!name) {
-      wx.showToast({ title: '请输入宝宝昵称', icon: 'none' })
-      return
-    }
-    this.setData({ submitting: true })
-    try {
-      await babyService.create({ name, gender: babyGender, birthday: babyBirthday || null, relation })
       this.setData({ showSheet: false })
-      wx.showToast({ title: '宝宝已添加', icon: 'none' })
       await this.refresh()
     } catch (err) {
       wx.showToast({ title: err.message || '保存失败', icon: 'none' })
@@ -215,7 +155,7 @@ Page({
     const { id, name } = e.currentTarget.dataset
     wx.showModal({
       title: '删除宝宝',
-      content: `确定删除「${name}」吗？家人也会失去这个宝宝的访问权限。`,
+      content: `确定删除「${name}」吗？该宝宝的全部记录数据也会一并删除，且不可恢复。`,
       success: async (res) => {
         if (!res.confirm) return
         try {
@@ -229,138 +169,20 @@ Page({
     })
   },
 
-  // ============ 家人共享 ============
-
-  async openFamily(e) {
-    const { id, name } = e.currentTarget.dataset
-    this.setData({
-      showFamily: true,
-      familyBabyId: id,
-      familyBabyName: name,
-      members: [],
-      inviteCode: '',
-      contactPhone: '',
-      bindPhoneValue: '',
-    })
-
-    try {
-      const data = await babyService.members(id)
-      this.setData({
-        members: data.list || [],
-        familyIsOwner: !!data.isOwner,
-        inviteCode: data.inviteCode || '',
-        contactPhone: data.contactPhone || '',
-        bindPhoneValue: data.contactPhone || '',
-      })
-
-      // 老宝宝可能还没有邀请码，创建者打开时补一个
-      if (data.isOwner && !data.inviteCode) {
-        const inv = await babyService.invite(id)
-        this.setData({ inviteCode: inv.inviteCode })
-      }
-    } catch (err) {
-      wx.showToast({ title: err.message || '加载成员失败', icon: 'none' })
-    }
-  },
-
-  closeFamily() {
-    this.setData({ showFamily: false })
-  },
-
-  copyCode() {
-    const { inviteCode } = this.data
-    if (!inviteCode) return
-    wx.setClipboardData({
-      data: inviteCode,
-      success: () => wx.showToast({ title: '添加码已复制', icon: 'none' }),
-    })
-  },
-
-  onBindPhoneInput(e) {
-    this.setData({ bindPhoneValue: e.detail.value })
-  },
-
-  /** 创建者登记 / 修改家庭手机号 */
-  async submitBindPhone() {
-    const phone = (this.data.bindPhoneValue || '').replace(/[\s\-+]/g, '')
-    if (!/^1[3-9]\d{9}$/.test(phone)) {
-      wx.showToast({ title: '请输入正确的 11 位手机号', icon: 'none' })
-      return
-    }
-    this.setData({ submitting: true })
-    try {
-      await babyService.bindPhone(this.data.familyBabyId, phone)
-      this.setData({ contactPhone: phone })
-      wx.showToast({ title: '已登记', icon: 'none' })
-    } catch (err) {
-      wx.showToast({ title: err.message || '登记失败', icon: 'none' })
-    } finally {
-      this.setData({ submitting: false })
-    }
-  },
-
-  onRemoveMember(e) {
-    const { uid, name } = e.currentTarget.dataset
-    wx.showModal({
-      title: '移除成员',
-      content: `确定把「${name}」移出这个宝宝吗？TA 将不能再查看和记录。`,
-      success: async (res) => {
-        if (!res.confirm) return
-        try {
-          await babyService.removeMember(this.data.familyBabyId, uid)
-          wx.showToast({ title: '已移除', icon: 'none' })
-          const data = await babyService.members(this.data.familyBabyId)
-          this.setData({ members: data.list || [] })
-          await this.refresh()
-        } catch (err) {
-          wx.showToast({ title: err.message || '移除失败', icon: 'none' })
-        }
-      },
-    })
-  },
-
-  /** 修改自己在宝宝里的称谓（家人弹窗里「改称呼」） */
-  async onMyRelationEdit(e) {
-    const { uid } = e.currentTarget.dataset
-    const index = parseInt(e.detail.value)
-    const relation = RELATION_OPTIONS[index]
-    if (!uid || !relation) return
-
-    try {
-      await babyService.updateRelation(this.data.familyBabyId, uid, relation)
-      wx.showToast({ title: `已改为${relation}`, icon: 'none' })
-      const data = await babyService.members(this.data.familyBabyId)
-      this.setData({ members: data.list || [] })
-      await this.refresh()
-    } catch (err) {
-      wx.showToast({ title: err.message || '修改失败', icon: 'none' })
-    }
-  },
-
-  /** 列表里的「退出」 */
+  /** 移除已存在的宝宝（从当前账号列表移除） */
   onLeaveBaby(e) {
     const { id, name } = e.currentTarget.dataset
-    this.confirmLeave(id, name)
-  },
-
-  /** 家人弹窗里的「退出」 */
-  onLeaveFromSheet() {
-    this.confirmLeave(this.data.familyBabyId, this.data.familyBabyName)
-  },
-
-  confirmLeave(id, name) {
     wx.showModal({
-      title: '退出',
-      content: `确定退出「${name}」吗？之后需要重新验证加入。`,
+      title: '移除宝宝',
+      content: `确定不再显示「${name}」吗？移除后该宝宝将从当前账号列表中消失。`,
       success: async (res) => {
         if (!res.confirm) return
         try {
           await babyService.leave(id)
-          this.setData({ showFamily: false })
-          wx.showToast({ title: '已退出', icon: 'none' })
+          wx.showToast({ title: '已移除', icon: 'none' })
           await this.refresh()
         } catch (err) {
-          wx.showToast({ title: err.message || '退出失败', icon: 'none' })
+          wx.showToast({ title: err.message || '移除失败', icon: 'none' })
         }
       },
     })
@@ -393,21 +215,5 @@ Page({
         }
       },
     })
-  },
-
-  // ============ 家庭协作分享 ============
-
-  onShareAppMessage() {
-    const { inviteCode, familyBabyName } = this.data
-    if (inviteCode) {
-      return {
-        title: `邀请你协作记录${familyBabyName || '宝宝'}的喂养数据`,
-        path: `/pages/invite/invite?code=${inviteCode}`,
-      }
-    }
-    return {
-      title: '橙猪宝宝记 — 喂养数据统计工具',
-      path: '/pages/record/record',
-    }
   },
 })

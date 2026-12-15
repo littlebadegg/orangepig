@@ -9,12 +9,12 @@
       <text class="feature-text">一键记录喂养、睡眠、换尿片</text>
     </view>
     <view class="feature">
-      <text class="feature-icon">👨‍👩‍👧</text>
-      <text class="feature-text">邀请家人协作记录，数据同步查看</text>
+      <text class="feature-icon">📊</text>
+      <text class="feature-text">每日养育评分，统计趋势一目了然</text>
     </view>
     <view class="feature">
-      <text class="feature-icon">⭐</text>
-      <text class="feature-text">每日养育评分，看看今天带得怎么样</text>
+      <text class="feature-icon">🕐</text>
+      <text class="feature-text">24 小时作息时钟，查看全天节奏</text>
     </view>
   </view>
 
