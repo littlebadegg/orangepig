@@ -10,6 +10,7 @@
  * GET  /api/admin/activity        — 操作流水（分页）
  * GET  /api/admin/active-users    — 用户活跃度统计（累计/今日/近7天/近30天 + DAU + 排行）
  * GET  /api/admin/family-rank     — 全局家人活跃度排行（跨所有宝宝，周/半月/月/半年/年）
+ * GET  /api/admin/user-rank       — 全站用户排行（按用户账号，周/半月/月/半年/年）
  */
 const express = require('express')
 const jwt = require('jsonwebtoken')
@@ -666,6 +667,160 @@ router.get('/active-users', adminAuth, async (req, res, next) => {
       },
       daily,
       topUsers,
+    })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// ============ 全站用户排行（按用户账号，不依赖宝宝） ============
+
+/** 预置时间窗：周 / 半月 / 月 / 半年 / 年 */
+const USER_RANK_PERIODS = {
+  week: { days: 7, label: '近一周' },
+  halfmonth: { days: 15, label: '近半月' },
+  month: { days: 30, label: '近一月' },
+  halfyear: { days: 180, label: '近半年' },
+  year: { days: 365, label: '近一年' },
+}
+
+/**
+ * GET /api/admin/user-rank?period=week&days=
+ * 整个系统所有用户的活跃度排行（用户账号维度，不是宝宝/家庭维度）
+ * - users：全部用户按活跃分排序（记录数 + 操作数），含零活跃用户
+ * - summary：累计用户、活跃用户、未活跃用户、区间记录数与操作数
+ */
+router.get('/user-rank', adminAuth, async (req, res, next) => {
+  try {
+    const periodKey = String(req.query.period || 'week')
+    const preset = USER_RANK_PERIODS[periodKey] || USER_RANK_PERIODS.week
+    let days = preset.days
+    let isCustom = false
+    if (req.query.days !== undefined) {
+      const d = Number(req.query.days)
+      if (isFinite(d) && d >= 1) {
+        days = Math.min(366, Math.floor(d))
+        isCustom = days !== preset.days
+      }
+    }
+    const since = startOfDaysAgo(days - 1)
+    const until = endOfDay(new Date())
+    const timeWhere = { [Op.between]: [since, until] }
+    const createdCol = literal('created_at')
+    const toNum = (v) => Number(v) || 0
+
+    // 全部有效用户
+    const userRows = await User.findAll({
+      where: { status: 1 },
+      attributes: ['id', 'nickName', 'createTime'],
+      raw: true,
+    })
+
+    // 每个用户关联到的宝宝数（owner + member）
+    const babyRows = await BabyMember.findAll({
+      where: { status: 1 },
+      attributes: ['userId', 'babyId'],
+      raw: true,
+    })
+    const babiesByUser = new Map()
+    babyRows.forEach((m) => {
+      if (!m.userId || !m.babyId) return
+      if (!babiesByUser.has(m.userId)) babiesByUser.set(m.userId, new Set())
+      babiesByUser.get(m.userId).add(m.babyId)
+    })
+
+    // 区间内记录数（按创建用户聚合）
+    const recordsByUser = new Map()
+    const recordModels = [
+      [FeedingRecord, 'time'],
+      [DiaperRecord, 'time'],
+      [ExerciseRecord, 'time'],
+      [GrowthRecord, 'time'],
+      [TemperatureRecord, 'time'],
+      [SpitUpRecord, 'time'],
+      [BathRecord, 'time'],
+      [WaterRecord, 'time'],
+      [SupplementRecord, 'time'],
+      [SleepRecord, 'startTime'],
+    ]
+    await Promise.all(
+      recordModels.map(async ([Model, field]) => {
+        const rows = await Model.findAll({
+          attributes: ['userId'],
+          where: { status: 1, [field]: timeWhere },
+          raw: true,
+        })
+        rows.forEach((r) => {
+          if (!r.userId) return
+          recordsByUser.set(r.userId, (recordsByUser.get(r.userId) || 0) + 1)
+        })
+      })
+    )
+
+    // 区间内操作日志聚合
+    const logRows = await ActivityLog.findAll({
+      attributes: [
+        'userId',
+        [fn('COUNT', literal('*')), 'actions'],
+        [fn('SUM', literal("action = 'login'")), 'logins'],
+        [fn('SUM', literal("action = 'view_timeline'")), 'views'],
+        [fn('MAX', createdCol), 'lastAt'],
+      ],
+      where: { createdAt: timeWhere, userId: { [Op.not]: null } },
+      group: ['userId'],
+      raw: true,
+    })
+    const logMap = new Map(logRows.map((r) => [Number(r.userId), r]))
+
+    const users = userRows.map((u) => {
+      const lg = logMap.get(Number(u.id)) || {}
+      const recordCount = recordsByUser.get(Number(u.id)) || 0
+      const actionCount = toNum(lg.actions)
+      const loginCount = toNum(lg.logins)
+      const viewCount = toNum(lg.views)
+      const score = recordCount + actionCount
+      return {
+        userId: u.id,
+        name: u.nickName || `用户${u.id}`,
+        babyCount: (babiesByUser.get(Number(u.id)) || new Set()).size,
+        recordCount,
+        actionCount,
+        loginCount,
+        viewCount,
+        lastAt: lg.lastAt || null,
+        createTime: u.createTime || null,
+        score,
+        active: score > 0,
+      }
+    })
+
+    users.sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.recordCount - a.recordCount ||
+        b.actionCount - a.actionCount ||
+        Number(a.userId) - Number(b.userId)
+    )
+    users.forEach((u, i) => {
+      u.rank = i + 1
+    })
+
+    res.apiSuccess({
+      period: USER_RANK_PERIODS[periodKey] && !isCustom ? periodKey : 'custom',
+      periodLabel: USER_RANK_PERIODS[periodKey] && !isCustom ? preset.label : `近 ${days} 天`,
+      days,
+      from: formatDate(since),
+      to: formatDate(until),
+      summary: {
+        totalUsers: users.length,
+        activeUsers: users.filter((u) => u.active).length,
+        inactiveUsers: users.filter((u) => !u.active).length,
+        records: users.reduce((s, u) => s + u.recordCount, 0),
+        actions: users.reduce((s, u) => s + u.actionCount, 0),
+        logins: users.reduce((s, u) => s + u.loginCount, 0),
+        views: users.reduce((s, u) => s + u.viewCount, 0),
+      },
+      users,
     })
   } catch (err) {
     next(err)
