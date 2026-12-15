@@ -45,6 +45,7 @@ const {
 } = require('../utils/time')
 const { sleepOverlapWhere, clipSleep } = require('../utils/sleep')
 const { ACTION, KIND_LABEL, actionText } = require('../utils/activity')
+const { buildParentNameMap } = require('../utils/parent-name')
 
 // ============ 鉴权 ============
 
@@ -154,13 +155,10 @@ router.get('/babies', adminAuth, async (req, res, next) => {
         : Promise.resolve([]),
     ])
 
-    const userCache = new Map()
-    const users = await User.findAll({
-      where: { id: { [Op.in]: [...new Set(members.map((m) => m.userId))] } },
-      attributes: ['id', 'nickName'],
-      raw: true,
-    })
-    users.forEach((u) => userCache.set(u.id, u.nickName))
+    // 家长统一显示为「宝宝名家长」
+    const parentNames = await buildParentNameMap([
+      ...new Set(members.map((m) => m.userId).concat(babies.map((b) => b.userId))),
+    ])
 
     const memberMap = new Map()
     members.forEach((m) => {
@@ -182,11 +180,11 @@ router.get('/babies', adminAuth, async (req, res, next) => {
         gender: b.gender,
         birthday: b.birthday,
         ageDays,
-        ownerName: owner ? userCache.get(owner.userId) || '' : userCache.get(b.userId) || '',
+        ownerName: owner ? parentNames.get(Number(owner.userId)) || '' : parentNames.get(Number(b.userId)) || '',
         memberCount: ms.length,
         members: ms.map((m) => ({
           userId: m.userId,
-          name: userCache.get(m.userId) || '',
+          name: parentNames.get(Number(m.userId)) || '',
           relation: m.relation || (m.role === 'owner' ? '家长' : '家人'),
           role: m.role,
         })),
@@ -252,12 +250,10 @@ router.get('/portrait', adminAuth, async (req, res, next) => {
       raw: true,
     })
     const userMap = new Map(users.map((u) => [u.id, u]))
+    const parentNames = await buildParentNameMap(userIds)
 
     const nameOf = (userId) => {
-      const m = members.find((x) => x.userId === userId)
-      const u = userMap.get(userId)
-      const nick = (u && u.nickName) || `用户${userId}`
-      if (m && m.relation) return `${nick}（${m.relation}）`
+      const nick = parentNames.get(Number(userId)) || `用户${userId}`
       return nick
     }
 
@@ -321,7 +317,7 @@ router.get('/portrait', adminAuth, async (req, res, next) => {
         const u = userMap.get(m.userId) || {}
         return {
           userId: m.userId,
-          name: u.nickName || '',
+          name: parentNames.get(Number(m.userId)) || u.nickName || '',
           relation: m.relation || (m.role === 'owner' ? '家长' : '家人'),
           role: m.role,
           avatarUrl: u.avatarUrl || '',
@@ -524,10 +520,7 @@ router.get('/activity', adminAuth, async (req, res, next) => {
     })
 
     const userIds = [...new Set(rows.map((r) => r.userId).filter(Boolean))]
-    const users = userIds.length
-      ? await User.findAll({ where: { id: { [Op.in]: userIds } }, attributes: ['id', 'nickName'], raw: true })
-      : []
-    const userMap = new Map(users.map((u) => [u.id, u.nickName]))
+    const parentNames = await buildParentNameMap(userIds)
 
     const todayStr = formatDate(new Date())
     res.apiSuccess({
@@ -535,7 +528,7 @@ router.get('/activity', adminAuth, async (req, res, next) => {
       list: rows.map((l) => ({
         id: Number(l.id),
         userId: l.userId,
-        userName: userMap.get(l.userId) || `用户${l.userId}`,
+        userName: parentNames.get(Number(l.userId)) || `用户${l.userId}`,
         action: l.action,
         text: actionText(l, todayStr),
         viewDate: l.viewDate,
@@ -638,18 +631,11 @@ router.get('/active-users', adminAuth, async (req, res, next) => {
     })
 
     const userIds = [...new Set(topRows.map((r) => r.userId).filter(Boolean))]
-    const users = userIds.length
-      ? await User.findAll({
-          where: { id: { [Op.in]: userIds } },
-          attributes: ['id', 'nickName'],
-          raw: true,
-        })
-      : []
-    const userMap = new Map(users.map((u) => [u.id, u.nickName]))
+    const parentNames = await buildParentNameMap(userIds)
 
     const topUsers = topRows.map((r) => ({
       userId: r.userId,
-      name: userMap.get(r.userId) || `用户${r.userId}`,
+      name: parentNames.get(Number(r.userId)) || `用户${r.userId}`,
       actions: Number(r.actions) || 0,
       lastAt: r.lastAt || null,
     }))
@@ -715,6 +701,7 @@ router.get('/user-rank', adminAuth, async (req, res, next) => {
       attributes: ['id', 'nickName', 'createTime'],
       raw: true,
     })
+    const parentNames = await buildParentNameMap(userRows.map((u) => u.id))
 
     // 每个用户关联到的宝宝数（owner + member）
     const babyRows = await BabyMember.findAll({
@@ -781,7 +768,7 @@ router.get('/user-rank', adminAuth, async (req, res, next) => {
       const score = recordCount + actionCount
       return {
         userId: u.id,
-        name: u.nickName || `用户${u.id}`,
+        name: parentNames.get(Number(u.id)) || `用户${u.id}`,
         babyCount: (babiesByUser.get(Number(u.id)) || new Set()).size,
         recordCount,
         actionCount,
@@ -879,6 +866,7 @@ router.get('/family-rank', adminAuth, async (req, res, next) => {
         })
       : []
     const userMap = new Map(users.map((u) => [u.id, u.nickName]))
+    const parentNames = await buildParentNameMap([...userMap.keys()])
     const memberByBaby = new Map()
     members.forEach((m) => {
       if (!memberByBaby.has(m.babyId)) memberByBaby.set(m.babyId, [])
@@ -984,7 +972,7 @@ router.get('/family-rank', adminAuth, async (req, res, next) => {
         name: b.name,
         gender: b.gender,
         birthday: b.birthday,
-        ownerName: owner ? userMap.get(owner.userId) || '' : userMap.get(b.userId) || '',
+        ownerName: owner ? parentNames.get(Number(owner.userId)) || '' : parentNames.get(Number(b.userId)) || '',
         memberCount: ms.length,
         activeMembers: activeSet.size,
         recordCount: rb.n,
@@ -1012,7 +1000,7 @@ router.get('/family-rank', adminAuth, async (req, res, next) => {
         const lu = logUserMap.get(uid) || {}
         return {
           userId: uid,
-          name: userMap.get(uid) || `用户${uid}`,
+          name: parentNames.get(Number(uid)) || `用户${uid}`,
           babyCount: ru.babies.size,
           recordCount: ru.n,
           actionCount: toNum(lu.actions),
