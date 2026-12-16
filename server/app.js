@@ -43,12 +43,19 @@ app.use((req, res, next) => {
   next()
 })
 
+// ============ 订阅消息切面（AOP）============
+// 横切关注点：包装响应完成事件，成功写操作后异步触发订阅逻辑。
+// 未配置模板时整体 no-op；所有异常内部吞掉，绝不影响上面的稳定主流程。
+const subscribeAspect = require('./utils/subscribe-aspect')
+app.use(subscribeAspect.responseAspect)
+
 // 路由注册
 app.use('/api/auth', require('./routes/auth'))
 app.use('/api/babies', require('./routes/babies'))
 app.use('/api/records', require('./routes/records'))
 app.use('/api/stats', require('./routes/stats'))
 app.use('/api/tips', require('./routes/tips'))
+app.use('/api/subscribe', require('./routes/subscribe'))
 app.use('/api/admin', require('./routes/admin'))
 
 // 网页后台（宝宝画像）— 静态页面，口令登录后拉接口
@@ -145,6 +152,8 @@ async function start() {
       console.log(`[Server] running at http://localhost:${config.port}`)
       console.log(`[Server] API base: http://localhost:${config.port}/api`)
       console.log(`[Server] Health:   http://localhost:${config.port}/api/health`)
+      // 启动订阅消息定时扫描切面（内部自行判断是否 no-op）
+      subscribeAspect.startScheduler()
     })
   } catch (err) {
     console.error('[DB] MySQL connection failed:', err.message)

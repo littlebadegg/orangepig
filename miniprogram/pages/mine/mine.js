@@ -2,6 +2,7 @@
  * 我的 — 宝宝管理
  */
 const babyService = require('../../services/baby')
+const subscribeService = require('../../services/subscribe')
 const { genderText } = require('../../utils/format')
 
 const GENDER_OPTIONS = ['未知', '男宝', '女宝']
@@ -26,6 +27,10 @@ Page({
 
     // 游客模式：未登录只展示登录引导
     guest: false,
+
+    // 订阅消息提醒
+    subEnabled: false,
+    subQuota: 0,
   },
 
   onShow() {
@@ -35,6 +40,38 @@ Page({
       return
     }
     this.refresh()
+    this.loadSubscribeStatus()
+  },
+
+  /** 加载订阅消息状态（失败静默，不影响页面） */
+  async loadSubscribeStatus() {
+    try {
+      const info = await subscribeService.scenes()
+      const quota = ((info && info.scenes) || []).reduce((n, s) => n + (s.quota || 0), 0)
+      this.setData({ subEnabled: !!(info && info.enabled), subQuota: quota })
+    } catch (e) {
+      // 服务端未配置/版本落后时静默，不展示卡片异常
+      this.setData({ subEnabled: false, subQuota: 0 })
+    }
+  },
+
+  /** 用户手势触发订阅授权（切面能力的前端入口） */
+  async onEnableSubscribe() {
+    try {
+      const result = await subscribeService.authorize()
+      if (!result.enabled) {
+        wx.showToast({ title: '提醒暂未开放', icon: 'none' })
+        return
+      }
+      if (result.granted > 0) {
+        wx.showToast({ title: `已开启 ${result.granted} 条提醒`, icon: 'success' })
+      } else {
+        wx.showToast({ title: result.tip || '已取消', icon: 'none' })
+      }
+      this.loadSubscribeStatus()
+    } catch (e) {
+      wx.showToast({ title: '开启失败，请重试', icon: 'none' })
+    }
   },
 
   /** 游客模式去登录 */

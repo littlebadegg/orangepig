@@ -746,6 +746,42 @@ const CareTip = sequelize.define('CareTip', {
   ],
 })
 
+/**
+ * 订阅消息额度（一次性订阅：用户授权一次 = 可下发一条）
+ * 切面在发送前扣减额度，额度为 0 则静默跳过，不影响任何业务
+ */
+const SubscribeQuota = sequelize.define('SubscribeQuota', {
+  id: {
+    type: DataTypes.BIGINT.UNSIGNED,
+    primaryKey: true,
+    autoIncrement: true,
+  },
+  userId: {
+    type: DataTypes.INTEGER.UNSIGNED,
+    allowNull: false,
+    field: 'user_id',
+  },
+  // 模板场景：vaccine / missed / daily（对应 config.subscribe.templates 的 key）
+  scene: {
+    type: DataTypes.STRING(20),
+    allowNull: false,
+  },
+  // 剩余可下发条数（授权 +1，发送成功 -1）
+  quota: {
+    type: DataTypes.INTEGER.UNSIGNED,
+    defaultValue: 0,
+  },
+  status: {
+    type: DataTypes.TINYINT,
+    defaultValue: 1,
+  },
+}, {
+  tableName: 'subscribe_quota',
+  indexes: [
+    { fields: ['user_id', 'scene'], unique: true },
+  ],
+})
+
 // ============ 操作日志（后台宝宝画像用） ============
 // 记录谁在什么时候做了什么：登录、查看某天记录、新增/修改/删除记录、邀请家人等
 const ActivityLog = sequelize.define('ActivityLog', {
@@ -900,5 +936,6 @@ module.exports = {
   SupplementRecord,
   CustomFeed,
   CareTip,
+  SubscribeQuota,
   ActivityLog,
 }

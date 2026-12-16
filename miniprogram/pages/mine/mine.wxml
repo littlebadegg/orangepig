@@ -67,6 +67,16 @@
     <text class="tip-line">✏️ 点一条记录可以修改，右侧叉号删除</text>
   </view>
 
+  <!-- ===== 消息提醒（订阅消息，切面能力） ===== -->
+  <view class="card" wx:if="{{!guest}}">
+    <view class="row-between">
+      <text class="card-title">消息提醒</text>
+      <text class="text-sub" wx:if="{{subEnabled}}">已开启 {{subQuota}} 条</text>
+    </view>
+    <text class="tip-line">开启后可在疫苗到期、久未记录时收到提醒（一次性订阅，授权一次提醒一次）</text>
+    <view class="btn btn-primary btn-block sub-btn" bindtap="onEnableSubscribe">开启提醒</view>
+  </view>
+
   <!-- ===== 账号 ===== -->
   <view class="card" wx:if="{{!guest}}">
     <view class="row-between">

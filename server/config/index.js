@@ -29,4 +29,28 @@ module.exports = {
   },
   // 启动时是否自动插入演示数据（生产环境可设 SEED_DEMO=false 关闭）
   seedDemo: process.env.SEED_DEMO !== 'false',
+  // ============ 订阅消息（切面能力，默认关闭；配了模板 ID 才生效） ============
+  // 个人主体小程序只能用「一次性订阅」：用户授权一次可下发一条。
+  // 模板 ID 在微信公众平台「订阅消息」里申请，填到下面对应项；留空则该类消息静默跳过。
+  subscribe: {
+    // 总开关：即使配了模板，也可用 SUBSCRIBE_ENABLED=false 一键关闭，切面立即 no-op
+    enabled: process.env.SUBSCRIBE_ENABLED !== 'false',
+    // 断记提醒：连续多少天没有记录就提醒（默认 3 天）
+    missedDays: parseInt(process.env.SUBSCRIBE_MISSED_DAYS) || 3,
+    // 定时扫描间隔（分钟，默认 30）
+    scanIntervalMin: parseInt(process.env.SUBSCRIBE_SCAN_MIN) || 30,
+    // 一次性订阅模板 ID：留空的项不会下发，也不会请求前端授权
+    templates: {
+      vaccine: process.env.SUBSCRIBE_TPL_VACCINE || '',   // 疫苗到期提醒
+      missed: process.env.SUBSCRIBE_TPL_MISSED || '',     // 断记召回提醒
+      daily: process.env.SUBSCRIBE_TPL_DAILY || '',       // 每日回顾
+    },
+    // 消息跳转页面（小程序内页路径，可带参数）
+    pages: {
+      vaccine: 'pages/record/record',
+      missed: 'pages/record/record',
+      daily: 'pages/stats/stats',
+    },
+    miniprogramState: process.env.SUBSCRIBE_MP_STATE || 'formal', // formal / trial / developer
+  },
 }
