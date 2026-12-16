@@ -15,7 +15,7 @@
 const config = require('../config')
 const subscribe = require('./subscribe-message')
 const { nextVaccine, fmtDate } = require('./vaccine')
-const { formatDate, formatDuration } = require('./time')
+const { formatDate, formatDateTime, formatDuration } = require('./time')
 const { User, Baby, SubscribeQuota, FeedingRecord, DiaperRecord, SleepRecord, ActivityLog, sequelize, Sequelize } = require('../models')
 const { Op } = Sequelize
 
@@ -120,6 +120,10 @@ async function primaryBaby(userId) {
   }
 }
 
+// 字段与「微信公众平台已选用的模板」一一对应（改模板时只需改这里的键）：
+//   vaccine → 疫苗倒计时提醒(54900): thing6 温馨提示 / thing1 疫苗 / time2 接种日期 / number3 还剩天数
+//   missed / daily → 待办事项提醒(2983): thing1 事项主题 / time2 事项时间
+// 微信字段约束：thing ≤20 字符、time 需合法日期(str)。time 类型用 YYYY-MM-DD 字符串即可。
 const DATA_BUILDERS = {
   vaccine: async (userId) => {
     const baby = await primaryBaby(userId)
@@ -127,21 +131,23 @@ const DATA_BUILDERS = {
     const nv = nextVaccine(String(baby.birthday), baby.gender, today())
     if (!nv || nv.daysLeft < 0 || nv.daysLeft > 7) return null
     return {
-      thing1: { value: clip(baby.name) },
-      thing2: { value: clip(nv.nameText) },
-      time3: { value: nv.dateText },
+      thing6: { value: clip(`${baby.name}该打疫苗啦`) },      // 温馨提示
+      thing1: { value: clip(nv.nameText) },                 // 疫苗名称
+      time2: { value: `${nv.dateText} 00:00:00` },          // 接种日期（微信 time 类型需合法日期时间）
+      number3: { value: String(Math.max(0, nv.daysLeft)) }, // 还剩天数（number 类型用数字字符串）
       __extra: `${baby.id}:${nv.dateText}`,
-      __visible: `${baby.name} · ${nv.nameText}（${nv.dateText}）`,
+      __visible: `${baby.name} · ${nv.nameText}（${nv.dateText}，还剩${nv.daysLeft}天）`,
     }
   },
   missed: async (userId) => {
     const baby = await primaryBaby(userId)
     const days = config.subscribe.missedDays || 3
+    const name = baby ? baby.name : '宝宝'
     return {
-      thing1: { value: clip(baby ? baby.name : '宝宝') },
-      thing2: { value: clip(`已经${days}天没记录啦`) },
+      thing1: { value: clip(`${name}已经${days}天没记录啦`) }, // 事项主题
+      time2: { value: formatDateTime(new Date()) },           // 事项时间（微信 time 类型需合法日期时间）
       __extra: '',
-      __visible: `断记 ${days} 天提醒`,
+      __visible: `${name} · 断记 ${days} 天提醒`,
     }
   },
   daily: async (userId) => {
@@ -149,11 +155,12 @@ const DATA_BUILDERS = {
     const start = new Date()
     start.setHours(0, 0, 0, 0)
     const feedings = await FeedingRecord.count({ where: { userId, status: 1, time: { [Op.gte]: start } } })
+    const name = baby ? baby.name : '宝宝'
     return {
-      thing1: { value: clip(baby ? baby.name : '宝宝') },
-      thing2: { value: clip(`今天记录了${feedings}次喂奶`) },
+      thing1: { value: clip(`${name}今日小结：喂奶${feedings}次`) }, // 事项主题
+      time2: { value: formatDateTime(new Date()) },                 // 事项时间（微信 time 类型需合法日期时间）
       __extra: '',
-      __visible: `每日回顾 · 喂奶 ${feedings} 次`,
+      __visible: `${name} · 每日回顾 · 喂奶 ${feedings} 次`,
     }
   },
 }

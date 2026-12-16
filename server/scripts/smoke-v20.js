@@ -96,12 +96,22 @@ async function main() {
     check('未登录访问 scenes 返回 401', r.status === 401, r.json)
 
     // ---- 6. 消息内容构造（切面 data builder）----
+    // 字段已对齐微信已选模板：疫苗(54900)=thing6/thing1/time2/number3；待办(2983)=thing1/time2
     const dVaccine = await aspect._buildData.vaccine(user.id)
-    check('疫苗内容构造器返回字段/可见摘要', dVaccine && dVaccine.thing1.value === '切面宝宝' && !!dVaccine.__visible, dVaccine)
+    check('疫苗构造器匹配54900模板字段', dVaccine
+      && /切面宝宝/.test(dVaccine.thing6.value)
+      && !!dVaccine.thing1.value
+      && /^\d{4}-\d{2}-\d{2} /.test(dVaccine.time2.value)
+      && /^\d+$/.test(String(dVaccine.number3.value))
+      && !!dVaccine.__visible, dVaccine)
     const dMissed = await aspect._buildData.missed(user.id)
-    check('断记内容构造器含天数', dMissed && /天没记录/.test(dMissed.thing2.value), dMissed)
+    check('断记构造器匹配2983模板字段含天数', dMissed
+      && /天没记录/.test(dMissed.thing1.value)
+      && /^\d{4}-\d{2}-\d{2} /.test(dMissed.time2.value), dMissed)
     const dDaily = await aspect._buildData.daily(user.id)
-    check('每日回顾内容构造器返回', dDaily && /喂奶/.test(dDaily.thing2.value), dDaily)
+    check('每日回顾构造器匹配2983模板字段含喂奶', dDaily
+      && /喂奶/.test(dDaily.thing1.value)
+      && /^\d{4}-\d{2}-\d{2} /.test(dDaily.time2.value), dDaily)
 
     // ---- 7. 去重标记（同日同场景只发一次）----
     const first = aspect.markSent('missed', user.id, '')
@@ -109,9 +119,12 @@ async function main() {
     check('同日去重：首次 true', first === true)
     check('同日去重：再次 false', second === false)
 
-    // ---- 8. 手动扫描不抛错（no-op 也安全）----
+    // ---- 8. 手动扫描不抛错（强制 dry-run，避免真调微信）----
     let scanOk = true
+    const scanSecret = config.wx.secret
+    config.wx.secret = ''
     try { await aspect.triggerScan() } catch (e) { scanOk = false }
+    finally { config.wx.secret = scanSecret }
     check('triggerScan 不抛异常', scanOk)
 
     // ---- 9. 发送链路 dry-run：配模板时 send 消耗额度；未配时 send 直接 false ----
@@ -119,12 +132,21 @@ async function main() {
       const sent = await subscribe.send(user.id, 'missed', { thing1: { value: 'x' } })
       check('未配模板时 send 返回 false', sent === false)
     } else {
-      // grant 已在上面 +1
-      const sent = await subscribe.send(user.id, configuredScenes[0], { thing1: { value: 'x' } })
-      // dry-run（无微信凭证）下应成功并扣额度
+      // 重新授权确保有额度（triggerScan 可能已消耗过），临时清空 secret 强制 dry-run
+      await subscribe.grant(user.id, configuredScenes[0])
+      const qBefore = await subscribe.getQuota(user.id, configuredScenes[0])
+      const before = Number(qBefore.quota) || 0
+      const realSecret = config.wx.secret
+      config.wx.secret = ''
+      let sent
+      try {
+        sent = await subscribe.send(user.id, configuredScenes[0], { thing1: { value: '冒烟测试' }, time2: { value: '2026-01-01 00:00:00' } })
+      } finally {
+        config.wx.secret = realSecret
+      }
       check('已配模板 dry-run 下发成功', sent === true)
       const q2 = await subscribe.getQuota(user.id, configuredScenes[0])
-      check('下发后额度被扣减', q2 && Number(q2.quota) === 0)
+      check('下发后额度减少 1', q2 && Number(q2.quota) === before - 1, { before, after: q2 && q2.quota })
     }
 
     console.log(`\n[smoke-v20] 通过 ${pass} / 失败 ${fail}`)
