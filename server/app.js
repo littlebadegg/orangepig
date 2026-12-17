@@ -57,6 +57,8 @@ app.use('/api/stats', require('./routes/stats'))
 app.use('/api/tips', require('./routes/tips'))
 app.use('/api/subscribe', require('./routes/subscribe'))
 app.use('/api/admin', require('./routes/admin'))
+// 宝宝专属网页快捷记录（/w/<token>），自带 token 鉴权，无需微信登录
+app.use('/api/web', require('./routes/web'))
 
 // 网页后台（宝宝画像）— 静态页面，口令登录后拉接口
 // 允许页内联样式/脚本（helmet 默认 CSP 会拦掉），其余仍限制在同源
@@ -68,6 +70,18 @@ app.use('/admin', (req, res, next) => {
   next()
 })
 app.use('/admin', express.static(require('path').join(__dirname, 'public/admin')))
+
+// 网页快捷记录页：单文件 HTML 内联样式/脚本，需要放宽 CSP（与 /admin 同口径）
+app.use('/w', (req, res, next) => {
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
+  )
+  next()
+})
+app.get('/w/:token', (req, res) => {
+  res.sendFile(require('path').join(__dirname, 'public/web/index.html'))
+})
 
 // 健康检查
 app.get('/api/health', (req, res) => {

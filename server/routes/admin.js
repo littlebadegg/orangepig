@@ -46,6 +46,7 @@ const {
 const { sleepOverlapWhere, clipSleep } = require('../utils/sleep')
 const { ACTION, KIND_LABEL, actionText } = require('../utils/activity')
 const { buildParentNameMap } = require('../utils/parent-name')
+const { ensureWebTokens, webLink, resetWebToken } = require('../utils/web-link')
 
 // ============ 鉴权 ============
 
@@ -1033,6 +1034,44 @@ router.get('/family-rank', adminAuth, async (req, res, next) => {
       families,
       topMembers,
     })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// ============ 宝宝专属网页记录链接 ============
+
+/**
+ * GET /api/admin/web-links — 每个宝宝的独立链接（打开即用，无需登录）
+ * 顺带做一次幂等兜底，防止服务启动后新建的宝宝还没来得及生成 token
+ */
+router.get('/web-links', adminAuth, async (req, res, next) => {
+  try {
+    await ensureWebTokens()
+    const babies = await Baby.findAll({
+      where: { status: 1 },
+      order: [['id', 'ASC']],
+      raw: true,
+    })
+    const list = babies.map((b) => ({
+      babyId: b.id,
+      name: b.name,
+      token: b.webToken,
+      url: webLink(req, b.webToken),
+    }))
+    res.apiSuccess({ list })
+  } catch (err) {
+    next(err)
+  }
+})
+
+/** POST /api/admin/web-links/:id/reset — 作废旧链接并生成新链接 */
+router.post('/web-links/:id/reset', adminAuth, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const token = await resetWebToken(id)
+    if (!token) return res.apiError('宝宝不存在', 404, 404)
+    res.apiSuccess({ babyId: id, token, url: webLink(req, token) })
   } catch (err) {
     next(err)
   }

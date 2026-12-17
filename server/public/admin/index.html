@@ -395,6 +395,36 @@
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+  /* ============ 宝宝专属网页记录链接 ============ */
+  .wl-card { margin-bottom: 16px; }
+  .wl-list { display: grid; gap: 8px; }
+  .wl-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px;
+    background: #FDFBF9;
+  }
+  .wl-name { font-size: 14px; font-weight: 700; flex: 0 0 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wl-url {
+    flex: 1; min-width: 0; font-size: 12px; color: #8A7768;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .wl-ops { display: flex; gap: 6px; flex: 0 0 auto; }
+  .wl-btn {
+    padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: #fff; font-size: 12px; color: #7A6A5E; cursor: pointer;
+    font-family: inherit; white-space: nowrap;
+  }
+  .wl-btn:hover { border-color: var(--brand); color: var(--brand); }
+  .wl-btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .wl-btn.primary:hover { color: #fff; opacity: .88; }
+  @media (max-width: 620px) {
+    .wl-row { flex-wrap: wrap; }
+    .wl-name { flex: 1 1 auto; }
+    .wl-url { flex: 1 1 100%; order: 3; }
+    .wl-ops { order: 2; }
+  }
+
   @media (max-width: 1000px) {
     .span-8, .span-6, .span-4 { grid-column: span 12; }
     .stats { grid-template-columns: repeat(3, 1fr); }
@@ -450,6 +480,18 @@
   </div>
 
   <div class="baby-card" id="babyCard" style="display:none"></div>
+
+  <!-- ============ 宝宝专属网页记录链接 ============ -->
+  <div class="card wl-card">
+    <div class="card-head">
+      <div>
+        <div class="card-title">网页快捷记录 · 每宝宝独立链接</div>
+        <div class="card-desc">发给家长，手机/电脑浏览器直接打开即可记喂奶和换尿片，无需登录</div>
+      </div>
+      <button class="ghost-btn" id="wlRefreshBtn">刷新链接</button>
+    </div>
+    <div class="wl-list" id="wlList"><div class="loading">加载中…</div></div>
+  </div>
 
   <!-- ============ 用户活跃度（全局） ============ -->
   <div class="card active-card">
@@ -687,6 +729,7 @@
         loadUserRank()
         loadFamilyRank()
         loadBabies()
+        loadWebLinks()
       })
       .catch(function (e) {
         errBox.textContent = e.message
@@ -699,6 +742,48 @@
   }
 
   // ============ 数据加载 ============
+
+  // ============ 宝宝专属网页记录链接 ============
+
+  function loadWebLinks() {
+    return api('/web-links')
+      .then(function (data) { renderWebLinks(data.list || []) })
+      .catch(function (e) {
+        $('wlList').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'
+      })
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text)
+    }
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      try {
+        document.execCommand('copy') ? resolve() : reject(new Error('复制失败'))
+      } catch (err) { reject(err) }
+      document.body.removeChild(ta)
+    })
+  }
+
+  function renderWebLinks(list) {
+    if (!list.length) { $('wlList').innerHTML = '<div class="empty">暂无宝宝</div>'; return }
+    $('wlList').innerHTML = list.map(function (b) {
+      return '<div class="wl-row">' +
+        '<span class="wl-name">' + esc(b.name) + '</span>' +
+        '<span class="wl-url" title="' + esc(b.url) + '">' + esc(b.url) + '</span>' +
+        '<span class="wl-ops">' +
+          '<button class="wl-btn primary" data-wl="copy" data-url="' + esc(b.url) + '">复制链接</button>' +
+          '<button class="wl-btn" data-wl="open" data-url="' + esc(b.url) + '">打开</button>' +
+          '<button class="wl-btn" data-wl="reset" data-id="' + b.babyId + '">重置</button>' +
+        '</span></div>'
+    }).join('')
+  }
 
   function loadActiveUsers() {
     return api('/active-users?days=' + state.days)
@@ -1093,7 +1178,7 @@
   $('loginBtn').addEventListener('click', login)
   $('pwdInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') login() })
   $('logoutBtn').addEventListener('click', function () { logout() })
-  $('refreshBtn').addEventListener('click', function () { loadActiveUsers(); loadUserRank(); loadFamilyRank(); loadPortrait(); toast('已刷新') })
+  $('refreshBtn').addEventListener('click', function () { loadActiveUsers(); loadUserRank(); loadFamilyRank(); loadPortrait(); loadWebLinks(); toast('已刷新') })
 
   $('frPeriods').addEventListener('click', function (e) {
     var btn = e.target.closest('.fr-period')
@@ -1122,6 +1207,26 @@
     loadActiveUsers()
     loadPortrait()
   })
+  $('wlList').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-wl]')
+    if (!btn) return
+    var act = btn.getAttribute('data-wl')
+    var url = btn.getAttribute('data-url')
+    if (act === 'copy') {
+      copyText(url)
+        .then(function () { toast('链接已复制') })
+        .catch(function () { toast('复制失败，请手动选择链接') })
+    } else if (act === 'open') {
+      window.open(url, '_blank', 'noopener')
+    } else if (act === 'reset') {
+      if (!window.confirm('重置后旧链接立即失效，需要重新发给家长。确定重置吗？')) return
+      api('/web-links/' + btn.getAttribute('data-id') + '/reset', { method: 'POST' })
+        .then(function () { toast('已生成新链接'); loadWebLinks() })
+        .catch(function (er) { toast(er.message) })
+    }
+  })
+  $('wlRefreshBtn').addEventListener('click', function () { loadWebLinks(); toast('已刷新') })
+
   $('logTabs').addEventListener('click', function (e) {
     var btn = e.target.closest('.log-tab')
     if (!btn) return
@@ -1140,6 +1245,7 @@
     loadUserRank()
     loadFamilyRank()
     loadBabies()
+    loadWebLinks()
   } else {
     showLogin()
   }

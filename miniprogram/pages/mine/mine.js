@@ -46,7 +46,7 @@ Page({
   /** 加载订阅消息状态（失败静默，不影响页面） */
   async loadSubscribeStatus() {
     try {
-      const info = await subscribeService.scenes()
+      const info = await subscribeService.scenes(true)
       const quota = ((info && info.scenes) || []).reduce((n, s) => n + (s.quota || 0), 0)
       this.setData({ subEnabled: !!(info && info.enabled), subQuota: quota })
     } catch (e) {
@@ -60,7 +60,7 @@ Page({
     try {
       const result = await subscribeService.authorize()
       if (!result.enabled) {
-        wx.showToast({ title: '提醒暂未开放', icon: 'none' })
+        wx.showToast({ title: result.tip || '提醒暂未开放', icon: 'none' })
         return
       }
       if (result.granted > 0) {

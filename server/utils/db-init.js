@@ -30,6 +30,7 @@ const {
   CareTip,
 } = require('../models')
 const CARE_TIPS = require('./care-tips-data')
+const { ensureWebTokens } = require('./web-link')
 
 /** 连接 MySQL 实例（不指定库名）创建数据库 */
 async function ensureDatabase() {
@@ -238,6 +239,7 @@ async function ensureColumns() {
   // [表名, 列名, 建列 SQL 片段]
   const wanted = [
     ['babies', 'contact_phone', 'VARCHAR(20) NULL DEFAULT NULL COMMENT \'家庭联系手机号\''],
+    ['babies', 'web_token', 'VARCHAR(64) NULL DEFAULT NULL COMMENT \'网页快捷记录链接token\''],
   ]
   for (const [table, column, definition] of wanted) {
     try {
@@ -332,6 +334,7 @@ async function initDatabase(opts = {}) {
   await ensureColumns()
 
   await backfillSharing()
+  await ensureWebTokens()
   await seedCareTips()
 
   if (seedDemo) {

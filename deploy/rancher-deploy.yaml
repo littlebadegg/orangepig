@@ -82,6 +82,15 @@ spec:
             # 正式环境关掉演示数据
             - name: SEED_DEMO
               value: "false"
+            # 订阅消息模板 ID（一次性订阅；须与微信公众平台「我的模板」中 priTmplId 一致）
+            - name: SUBSCRIBE_ENABLED
+              value: "true"
+            - name: SUBSCRIBE_TPL_VACCINE
+              value: "-K3rPveH9RMUF6dqEd8YjRfxZVgMkzv9I_Fpmv1wQWg"
+            - name: SUBSCRIBE_TPL_MISSED
+              value: "8zttTk68fsLq-1nxlCsdEtjX_cQZs9JMxL8IspThjTo"
+            - name: SUBSCRIBE_TPL_DAILY
+              value: "8zttTk68fsLq-1nxlCsdEtjX_cQZs9JMxL8IspThjTo"
           # 上传文件挂到 PVC，Pod 重启不丢
           volumeMounts:
             - name: uploads

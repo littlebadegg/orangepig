@@ -128,6 +128,12 @@ const Baby = sequelize.define('Baby', {
     allowNull: true,
     field: 'contact_phone',
   },
+  // 网页快捷记录链接的专属 token（/w/<token>），不可猜测；后台可重置
+  webToken: {
+    type: DataTypes.STRING(64),
+    allowNull: true,
+    field: 'web_token',
+  },
   status: {
     type: DataTypes.TINYINT,
     defaultValue: 1,
